@@ -23,7 +23,10 @@ def test_http_only_actions_do_not_prepare_browser(monkeypatch, path, action):
         entry,
         "parse_args",
         lambda: SimpleNamespace(
-            web_ui=False, action=action, url=["https://example.test/video"]
+            web_ui=False,
+            desktop=False,
+            action=action,
+            url=["https://example.test/video"],
         ),
     )
     operation = Mock()
@@ -46,6 +49,7 @@ def test_web_startup_does_not_prepare_browser(monkeypatch):
         "parse_args",
         lambda: SimpleNamespace(
             web_ui=True,
+            desktop=False,
             web_expose=False,
             web_port=8080,
             no_browser=True,

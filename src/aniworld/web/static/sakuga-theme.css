@@ -1,0 +1,319 @@
+/* ===== Sakuga VFX paper theme =====
+   Reskins the whole app onto the sakuga-vfx palette (white paper, lavender
+   ink, pink accents) and keeps a dark variant behind [data-theme="dark"].
+   Everything here rides the existing token system in style.css, so no
+   component needs a bespoke rule to follow the theme.
+
+   The --sk-* values are the pack's own palette. The components ship them at
+   :where(:root) (zero specificity), so the values set here win and every
+   <sakuga-*> control inherits the same paper look. */
+
+:root {
+  color-scheme: light;
+  --color-scheme: light;
+
+  /* sakuga-vfx palette (paper) */
+  --sk-card: #ffffff;
+  --sk-ink: #1d1a4a;
+  --sk-dim: #8580b0;
+  --sk-soft: #b8b3ff;
+  --sk-pri: #8f8df7;
+  --sk-pri-ink: #1d1a4a;
+  --sk-acc: #ff5fa8;
+  --sk-track: #c9cbe0;
+  --sk-r: 15px;
+  --sk-bw: 3.2px;
+  --sk-sh: 6px 7px 0 var(--sk-soft);
+  --sk-btn-sh: var(--sk-sh);
+  --sk-btn-line: var(--sk-ink);
+  --sk-alt-sh: var(--sk-sh);
+  --sk-alt-line: var(--sk-ink);
+  --sk-tick: var(--sk-ink);
+  --sk-fill: var(--sk-acc);
+  --sk-on-pri: #ffffff;
+
+  /* Typography: the pack's heavy italic display face for headings and
+     controls, Inter kept for body copy. */
+  --font-body: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-heading: "Nunito", var(--font-body);
+
+  /* Shape */
+  --radius: 15px;
+  --radius-sm: 12px;
+  --radius-lg: 20px;
+  --radius-xs: 10px;
+  --radius-pill: 999px;
+
+  /* Surfaces */
+  --bg: #f6f3ff;
+  --surface: #ffffff;
+  --surface-strong: #f1edff;
+  --surface-hover: #e9e4ff;
+  --surface-subtle: #faf8ff;
+  --surface-nav: rgba(255, 255, 255, 0.86);
+  --surface-modal: #ffffff;
+  --surface-toast: #1d1a4a;
+  --surface-input: #ffffff;
+  --surface-input-focus: #f6f3ff;
+  --surface-option: #ffffff;
+  --surface-disabled: #ece8f8;
+  --surface-poster: #ece8f8;
+  --surface-code: #f1edff;
+  --surface-code-inline: #ece8f8;
+  --surface-captcha: #000;
+  --overlay-bg: rgba(29, 26, 74, 0.45);
+
+  /* Borders */
+  --border: rgba(29, 26, 74, 0.14);
+  --border-soft: rgba(29, 26, 74, 0.09);
+  --border-hover: rgba(29, 26, 74, 0.34);
+  --border-hover-soft: rgba(29, 26, 74, 0.22);
+
+  /* Text */
+  --text: #3b3766;
+  --text-strong: #1d1a4a;
+  --text-bright: #26225c;
+  --text-muted: #8580b0;
+  --text-dim: #6f6a9b;
+  --text-faint: #9a95c2;
+  --text-input: #1d1a4a;
+  --text-placeholder: #a39ecb;
+  --text-disabled: #b3aed6;
+  --text-on-accent: #ffffff;
+  --link: #6a67d8;
+  --link-hover: #4f4bbf;
+
+  /* Accents */
+  --accent: #8f8df7;
+  --accent-dark: #6f6ce0;
+  --accent-soft: rgba(143, 141, 247, 0.18);
+  --purple: #ff5fa8;
+  --purple-dark: #e84c95;
+  --danger: #e5484d;
+  --success: #2fa66a;
+  --warning: #e0a02a;
+
+  --gradient-accent: linear-gradient(135deg, #8f8df7, #6f6ce0);
+  --gradient-purple: linear-gradient(135deg, #ff5fa8, #e84c95);
+  --gradient-progress: linear-gradient(90deg, #8f8df7, #ff5fa8);
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --color-scheme: dark;
+
+  --sk-card: #1b1830;
+  --sk-ink: #f4f2ff;
+  --sk-dim: #8f8ab8;
+  --sk-soft: #3a3566;
+  --sk-pri: #8f8df7;
+  --sk-pri-ink: #12101f;
+  --sk-acc: #ff5fa8;
+  --sk-track: #322e55;
+  --sk-sh: 6px 7px 0 #0c0a16;
+  --sk-btn-line: #f4f2ff;
+  --sk-alt-line: #f4f2ff;
+  --sk-tick: #f4f2ff;
+
+  --bg: #12101f;
+  --surface: rgba(255, 255, 255, 0.04);
+  --surface-strong: rgba(255, 255, 255, 0.07);
+  --surface-hover: rgba(255, 255, 255, 0.11);
+  --surface-subtle: rgba(255, 255, 255, 0.02);
+  --surface-nav: rgba(18, 16, 31, 0.86);
+  --surface-modal: #1a1730;
+  --surface-toast: #1b1830;
+  --surface-input: rgba(255, 255, 255, 0.05);
+  --surface-input-focus: rgba(143, 141, 247, 0.1);
+  --surface-option: #1f1b38;
+  --surface-disabled: #262244;
+  --surface-poster: #1a1730;
+  --surface-code: rgba(0, 0, 0, 0.32);
+  --surface-code-inline: rgba(0, 0, 0, 0.28);
+  --overlay-bg: rgba(0, 0, 0, 0.72);
+
+  --border: rgba(255, 255, 255, 0.1);
+  --border-soft: rgba(255, 255, 255, 0.07);
+  --border-hover: rgba(255, 255, 255, 0.22);
+  --border-hover-soft: rgba(255, 255, 255, 0.16);
+
+  --text: #c9c6e0;
+  --text-strong: #ffffff;
+  --text-bright: #e6e4f5;
+  --text-muted: #8f8ab8;
+  --text-dim: #a8a3cc;
+  --text-faint: #918cbb;
+  --text-input: #e6e4f5;
+  --text-placeholder: #6f6a9b;
+  --text-disabled: #5a5580;
+  --text-on-accent: #12101f;
+  --link: #a9a7ff;
+  --link-hover: #c4c2ff;
+
+  --accent: #8f8df7;
+  --accent-dark: #6f6ce0;
+  --accent-soft: rgba(143, 141, 247, 0.2);
+  --purple: #ff5fa8;
+  --purple-dark: #e84c95;
+  --danger: #ff6b70;
+  --success: #4ad991;
+  --warning: #f2b544;
+
+  --gradient-accent: linear-gradient(135deg, #8f8df7, #6f6ce0);
+  --gradient-purple: linear-gradient(135deg, #ff5fa8, #e84c95);
+  --gradient-progress: linear-gradient(90deg, #8f8df7, #ff5fa8);
+}
+
+/* Headings and buttons pick up the pack's display face. */
+.top-bar-brand,
+.page-head h1,
+.modal-title,
+.series-title,
+h1,
+h2 {
+  font-family: var(--font-heading);
+  letter-spacing: -0.01em;
+}
+
+/* ===== Theme toggle ===== */
+.theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: var(--sk-bw) solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  color: var(--text-strong);
+  cursor: pointer;
+  transition: transform 0.12s var(--ease), border-color 0.15s var(--ease);
+}
+
+.theme-toggle:hover {
+  border-color: var(--border-hover);
+}
+
+.theme-toggle:active {
+  transform: scale(0.92);
+}
+
+.theme-toggle svg {
+  width: 17px;
+  height: 17px;
+}
+
+[data-theme="dark"] .theme-toggle .icon-sun,
+.theme-toggle .icon-moon {
+  display: none;
+}
+
+[data-theme="dark"] .theme-toggle .icon-moon {
+  display: block;
+}
+
+/* ===== sakuga control fit ===== */
+/* Search bar: the input stretches, the buttons keep their natural size. The
+   component's inner field is 230px wide by default, so widen it here. */
+.search-bar sakuga-input {
+  flex: 1;
+  min-width: 0;
+  --sk-input-width: 100%;
+}
+
+.search-bar sakuga-button {
+  flex: none;
+}
+
+sakuga-button {
+  --sk-r: 12px;
+}
+
+/* Toasts: the sakuga toast owns its own placement, so the old #toast box is
+   only a fallback when the component is not loaded. */
+sakuga-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 26px;
+  transform: translateX(-50%);
+  z-index: 1000;
+}
+
+/* Progress: match the app's track height in the queue and download rows. */
+sakuga-progress {
+  display: block;
+  width: 100%;
+}
+
+/* ===== Switches =====
+   The pack's <sakuga-toggle> is a large canvas widget, too big for a settings
+   list, so the native checkboxes wear the same paper language instead: thick
+   ink outline, hard offset shadow, pink accent when on. Keeping the native
+   input means label clicks, :checked and settings.js all keep working. */
+.checkbox input.switch,
+.site-switch {
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  flex: none;
+  width: 42px;
+  height: 24px;
+  margin: 0;
+  padding: 0;
+  border: 2px solid var(--sk-btn-line);
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  box-shadow: 3px 3px 0 var(--sk-soft);
+  cursor: pointer;
+  transition: background 0.18s var(--ease), box-shadow 0.18s var(--ease);
+}
+
+.checkbox input.switch::after,
+.site-switch::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--sk-soft);
+  transition: transform 0.18s var(--ease), background 0.18s var(--ease);
+}
+
+.checkbox input.switch:checked,
+.site-switch:checked {
+  background: var(--sk-pri);
+  box-shadow: 3px 3px 0 var(--sk-acc);
+}
+
+.checkbox input.switch:checked::after,
+.site-switch:checked::after {
+  transform: translateX(18px);
+  background: var(--sk-on-pri);
+}
+
+.checkbox input.switch:focus-visible,
+.site-switch:focus-visible {
+  outline: 2px solid var(--sk-acc);
+  outline-offset: 2px;
+}
+
+/* ===== Progress ===== */
+.progress-track {
+  height: 8px;
+  background: var(--sk-track);
+  border: 2px solid var(--sk-btn-line);
+  border-radius: var(--radius-pill);
+  box-shadow: 2px 2px 0 var(--sk-soft);
+}
+
+.progress-fill {
+  border-radius: var(--radius-pill);
+}
+
+/* ===== Site tabs ===== */
+.segmented-track {
+  box-shadow: 4px 4px 0 var(--sk-soft);
+}

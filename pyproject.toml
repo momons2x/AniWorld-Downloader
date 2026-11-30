@@ -45,6 +45,9 @@ sso = [
 discord = [
   "discord.py", # optional Discord request bot
 ]
+desktop = [
+  "pywebview", # native window shell around the web UI (Windows uses WebView2)
+]
 test = ["pytest"]
 all = ["authlib", "requests", "discord.py", "Pillow"]
 
@@ -80,6 +83,7 @@ aniworld = [
 
 [project.scripts]
 aniworld = "aniworld.__main__:main"
+aniworld-desktop = "aniworld.entry:aniworld_desktop"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

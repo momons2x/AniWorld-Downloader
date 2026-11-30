@@ -31,8 +31,13 @@ def _enable_debug_logging_if_requested():
 
 
 def set_terminal_title():
-    """Set the terminal title if running in a TTY"""
-    if sys.stdout.isatty():
+    """Set the terminal title if running in a TTY.
+
+    A windowed (console-disabled) build has ``sys.stdout = None``, so the
+    TTY check has to be guarded or startup dies before the window can open.
+    """
+    stream = sys.stdout
+    if stream is not None and stream.isatty():
         title = f"AniWorld-Downloader v.{VERSION}"
         print(f"\033]0;{title}\007", end="", flush=True)
 
@@ -81,20 +86,32 @@ def model_for_url(url):
     raise ValueError(f"Invalid URL for provider: {url}")
 
 
-def aniworld():
-    """Main entry point"""
+def aniworld_desktop():
+    """Entry point for the standalone desktop app."""
+    return aniworld(force_desktop=True)
+
+
+def aniworld(force_desktop=False):
+    """Main entry point.
+
+    ``force_desktop`` is set by the standalone desktop app, which owns its own
+    windowed executable and must always open the window, arguments or not.
+    """
     try:
         _enable_debug_logging_if_requested()
         logger.debug("Starting AniWorld-Downloader...")
         set_terminal_title()
         args = parse_args()
 
-        if args.web_ui:
+        if force_desktop:
+            args.desktop = True
+
+        if args.web_ui or args.desktop:
             from .web import start_web_ui
 
             host = "0.0.0.0" if args.web_expose else "127.0.0.1"
             port = args.web_port
-            open_browser = not args.no_browser
+            open_browser = not args.no_browser and not args.desktop
             force_sso = args.web_force_sso
             sso_enabled = args.web_sso or force_sso
             auth_enabled = args.web_auth or force_sso
@@ -119,6 +136,17 @@ def aniworld():
                         file=sys.stderr,
                     )
                     sso_enabled = False
+
+            if args.desktop:
+                from .desktop import run as run_desktop
+
+                return run_desktop(
+                    host=host,
+                    port=port,
+                    auth_enabled=auth_enabled,
+                    sso_enabled=sso_enabled,
+                    force_sso=force_sso,
+                )
 
             start_web_ui(
                 host=host,

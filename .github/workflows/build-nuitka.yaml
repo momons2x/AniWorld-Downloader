@@ -29,11 +29,32 @@ jobs:
         run: |
           pip install imageio ".[epub]"
 
-      - name: Build Executable with Nuitka
+      # The desktop window is Windows-only for now, and only the Windows job
+      # needs pywebview: Nuitka's config switches the broken pywebview plugin
+      # off behind {OS} == "Windows", so installing the extra anywhere else
+      # would just hand the macOS and Linux runners a stale plugin to trip on.
+      - name: Install the desktop extra
+        if: runner.os == 'Windows'
+        run: pip install ".[desktop]"
+
+      # The command-line downloader: one console executable per OS.
+      - name: Build CLI with Nuitka
         uses: Nuitka/Nuitka-Action@main
         with:
           nuitka-version: main
           script-name: src/aniworld
+          output-dir: build
+
+      # The windowed app: its own executable, no console, Windows only for now.
+      # A separate output dir keeps the two onefile builds from stepping on
+      # each other's temporary build folder.
+      - name: Build desktop app with Nuitka
+        if: runner.os == 'Windows'
+        uses: Nuitka/Nuitka-Action@main
+        with:
+          nuitka-version: main
+          script-name: desktop_app.py
+          output-dir: build-desktop
 
       - name: Upload Artifacts
         uses: actions/upload-artifact@v7
@@ -44,17 +65,24 @@ jobs:
             build/AniWorldDownloader.exe
             build/AniWorldDownloader
             build/aniworld.app/**/*
+            build-desktop/AniWorldDesktop.exe
 
       - name: Prepare Release Assets
         shell: bash
         run: |
-          cd build || exit 0
+          mkdir -p release-assets
           if [ "${{ runner.os }}" = "macOS" ]; then
-            tar -czf AniWorldDownloader-macOS.tar.gz aniworld.app 2>/dev/null || echo "No aniworld.app found"
+            tar -czf release-assets/AniWorldDownloader-macOS.tar.gz -C build aniworld.app 2>/dev/null || echo "No aniworld.app found"
           elif [ "${{ runner.os }}" = "Windows" ]; then
-            mv AniWorldDownloader.exe AniWorldDownloader-Windows.exe 2>/dev/null || mv aniworld.exe AniWorldDownloader-Windows.exe 2>/dev/null || echo "No exe found"
+            cp "build/AniWorldDownloader.exe" release-assets/AniWorldDownloader-Windows.exe 2>/dev/null \
+              || cp "build/aniworld.exe" release-assets/AniWorldDownloader-Windows.exe 2>/dev/null \
+              || echo "No CLI exe found"
+            cp "build-desktop/AniWorldDesktop.exe" "release-assets/AniWorld Desktop.exe" 2>/dev/null \
+              || echo "No desktop exe found"
           else
-            mv AniWorldDownloader AniWorldDownloader-Linux 2>/dev/null || mv aniworld AniWorldDownloader-Linux 2>/dev/null || echo "No linux bin found"
+            cp "build/AniWorldDownloader" release-assets/AniWorldDownloader-Linux 2>/dev/null \
+              || cp "build/aniworld" release-assets/AniWorldDownloader-Linux 2>/dev/null \
+              || echo "No linux bin found"
           fi
 
       - name: Upload to GitHub Release
@@ -62,6 +90,7 @@ jobs:
         uses: softprops/action-gh-release@v3
         with:
           files: |
-            build/AniWorldDownloader-Windows.exe
-            build/AniWorldDownloader-Linux
-            build/AniWorldDownloader-macOS.tar.gz
+            release-assets/AniWorldDownloader-Windows.exe
+            release-assets/AniWorld Desktop.exe
+            release-assets/AniWorldDownloader-Linux
+            release-assets/AniWorldDownloader-macOS.tar.gz

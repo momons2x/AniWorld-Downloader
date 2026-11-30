@@ -27,6 +27,7 @@ try:
     from ..common.common import watch as episode_watch
     from ..common.naming import template_path
     from ..common.paths import resolve_download_path
+    from ..common.subtitles import prepare_soft_subtitle
 except ImportError:
     from aniworld.config import (
         GLOBAL_SESSION,
@@ -43,6 +44,7 @@ except ImportError:
     from aniworld.models.common.common import watch as episode_watch
     from aniworld.models.common.naming import template_path
     from aniworld.models.common.paths import resolve_download_path
+    from aniworld.models.common.subtitles import prepare_soft_subtitle
 
 from ._api import (
     anime_id_from_url,
@@ -407,7 +409,7 @@ class ReanimeEpisode:
             return
         import ffmpeg as ffmpeg_python
 
-        subtitle_path = target.with_name(f".{self._file_name}.subtrack")
+        ass_path = None
         muxed = target.with_name(f".{self._file_name}.subbed.mkv")
         try:
             response = GLOBAL_SESSION.get(
@@ -416,9 +418,11 @@ class ReanimeEpisode:
                 timeout=60,
             )
             response.raise_for_status()
-            subtitle_path.write_bytes(response.content)
+            ass_path = prepare_soft_subtitle(
+                response.content, target.parent, self._file_name
+            )
             video = ffmpeg_python.input(str(target))
-            subtitle = ffmpeg_python.input(str(subtitle_path))
+            subtitle = ffmpeg_python.input(str(ass_path))
             node = ffmpeg_python.output(
                 video,
                 subtitle,
@@ -438,7 +442,8 @@ class ReanimeEpisode:
             except (PermissionError, OSError):
                 pass
         finally:
-            subtitle_path.unlink(missing_ok=True)
+            if ass_path is not None:
+                ass_path.unlink(missing_ok=True)
             muxed.unlink(missing_ok=True)
 
     def download(self):

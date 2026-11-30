@@ -284,6 +284,42 @@ def _install_shutdown_hooks(playback):
         pass
 
 
+def _resolve_web_flags(auth_enabled, sso_enabled, force_sso):
+    """Env overrides keep Docker deployments configurable without CLI flags."""
+    force_sso = force_sso or os.getenv("ANIWORLD_WEB_FORCE_SSO", "0") == "1"
+    sso_enabled = sso_enabled or force_sso or os.getenv("ANIWORLD_WEB_SSO", "0") == "1"
+    auth_enabled = (
+        auth_enabled or force_sso or os.getenv("ANIWORLD_WEB_AUTH", "0") == "1"
+    )
+    return auth_enabled, sso_enabled, force_sso
+
+
+def _build_app(auth_enabled, sso_enabled, force_sso):
+    from . import playback
+
+    app = create_app(
+        auth_enabled=auth_enabled, sso_enabled=sso_enabled, force_sso=force_sso
+    )
+    _install_shutdown_hooks(playback)
+    return app
+
+
+def _serve(app, host, port):
+    """Blocking serve. Kept separate so both entry points share one pool size."""
+    # Video streams and library browsing share the pool, and an open
+    # <video> can hold a thread for the length of an episode, so the
+    # default of four is far too small here.
+    if os.getenv("ANIWORLD_DEBUG_MODE", "0") == "1":
+        # The Werkzeug reloader re-executes the process, which would re-enter
+        # the caller's GUI loop, so it stays off when running in a thread.
+        app.run(host=host, port=port, debug=True, use_reloader=False)
+        return
+
+    from waitress import serve
+
+    serve(app, host=host, port=port, threads=20, **_proxy_options())
+
+
 def start_web_ui(
     host="127.0.0.1",
     port=DEFAULT_PORT,
@@ -297,37 +333,55 @@ def start_web_ui(
 
     from . import playback
 
-    # Env overrides keep Docker deployments configurable without CLI flags
-    force_sso = force_sso or os.getenv("ANIWORLD_WEB_FORCE_SSO", "0") == "1"
-    sso_enabled = sso_enabled or force_sso or os.getenv("ANIWORLD_WEB_SSO", "0") == "1"
-    auth_enabled = (
-        auth_enabled or force_sso or os.getenv("ANIWORLD_WEB_AUTH", "0") == "1"
+    auth_enabled, sso_enabled, force_sso = _resolve_web_flags(
+        auth_enabled, sso_enabled, force_sso
     )
-
-    app = create_app(
-        auth_enabled=auth_enabled, sso_enabled=sso_enabled, force_sso=force_sso
-    )
-    _install_shutdown_hooks(playback)
+    app = _build_app(auth_enabled, sso_enabled, force_sso)
 
     display_host = "localhost" if host == "127.0.0.1" else host
     url = f"http://{display_host}:{port}"
     print(f"Starting AniWorld Web UI on {url}")
 
-    debug = os.getenv("ANIWORLD_DEBUG_MODE", "0") == "1"
     # The reloader re-executes this function in a child process, only the parent
     # should open the browser or it opens twice.
     if open_browser and os.environ.get("WERKZEUG_RUN_MAIN") != "true":
         threading.Timer(0.5, webbrowser.open, args=(url,)).start()
 
     try:
-        if debug:
-            app.run(host=host, port=port, debug=True)
-        else:
-            from waitress import serve
-
-            # Video streams and library browsing share the pool, and an open
-            # <video> can hold a thread for the length of an episode, so the
-            # default of four is far too small here.
-            serve(app, host=host, port=port, threads=20, **_proxy_options())
+        _serve(app, host, port)
     finally:
         playback.shutdown()
+
+
+def start_web_ui_threaded(
+    host="127.0.0.1",
+    port=DEFAULT_PORT,
+    auth_enabled=False,
+    sso_enabled=False,
+    force_sso=False,
+):
+    """Serve the web UI on a daemon thread so a GUI loop can own the main thread.
+
+    Returns ``(url, thread, errors)``. ``errors`` collects anything the server
+    thread raises, so the caller can tell a bind failure from a slow start.
+    """
+    import threading
+
+    auth_enabled, sso_enabled, force_sso = _resolve_web_flags(
+        auth_enabled, sso_enabled, force_sso
+    )
+    app = _build_app(auth_enabled, sso_enabled, force_sso)
+
+    display_host = "localhost" if host == "127.0.0.1" else host
+    url = f"http://{display_host}:{port}"
+    errors: list[BaseException] = []
+
+    def _run():
+        try:
+            _serve(app, host, port)
+        except BaseException as exc:
+            errors.append(exc)
+
+    thread = threading.Thread(target=_run, name="web-ui", daemon=True)
+    thread.start()
+    return url, thread, errors

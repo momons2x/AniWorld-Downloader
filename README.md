@@ -156,15 +156,20 @@ Configuration lives in `~/.aniworld/.env` by default. Set `ANIWORLD_INSTALL_FOLD
 
 Many settings can be changed in the Web UI. Those marked *resets after restart* must also be set in your `.env` or deployment environment to persist. Saved themes, database records, and Discord bot settings are stored separately and survive restarts when the app data is retained.
 
-**Optional features:** the standard installation includes the Web UI and terminal dependencies. Install an extra for EPUB output, OIDC login, or Discord requests:
+**Optional features:** the standard installation includes the Web UI and terminal dependencies. Install an extra for EPUB output, OIDC login, Discord requests, or a desktop window:
 
 ```bash
 python -m pip install "aniworld[epub]"
 python -m pip install "aniworld[sso]"
 python -m pip install "aniworld[discord]"
+python -m pip install "aniworld[desktop]"
 ```
 
-Use `"aniworld[all]"` to install all three extras. Docker builds include them; the standalone build workflow includes the EPUB extra.
+Use `"aniworld[all]"` to install the first three extras. Docker builds include them; the standalone build workflow includes the EPUB extra, plus the desktop extra on Windows.
+
+The `desktop` extra adds the `-wD` / `--desktop` flag, which serves the Web UI in a native window instead of a browser tab (Windows only for now, using the WebView2 runtime). `--web-ui` is unchanged for LAN and remote use.
+
+**Standalone builds:** the release ships two Windows executables. `AniWorldDownloader.exe` is the command-line downloader (it opens a terminal window); `AniWorld Desktop.exe` opens the Web UI in a native WebView2 window with no console. Both are built with Nuitka — the CLI from `src/aniworld/__main__.py` and the windowed app from `desktop_app.py`. From a source checkout the window is still available with `--desktop` / `-wD`.
 
 **API:** search, manage the queue, and access library and settings operations through JSON endpoints. Create a key in **Settings → API Keys**, then send it with your requests:
 

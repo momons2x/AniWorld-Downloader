@@ -329,6 +329,13 @@ def parse_args():
         help="Force SSO-only authentication (implies --web-auth and --web-sso)",
     )
 
+    webui.add_argument(
+        "-wD",
+        "--desktop",
+        action="store_true",
+        help="Open the web UI in a native desktop window instead of a browser",
+    )
+
     # =========================
     # Syncplay (only meaningful with --action Syncplay)
     # =========================

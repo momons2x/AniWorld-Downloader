@@ -29,6 +29,7 @@ try:
     from ..common.common import watch as episode_watch
     from ..common.naming import template_path
     from ..common.paths import resolve_download_path
+    from ..common.subtitles import prepare_soft_subtitle
 except ImportError:
     from aniworld.autodeps import DependencyManager
     from aniworld.config import (
@@ -46,6 +47,7 @@ except ImportError:
     from aniworld.models.common.common import watch as episode_watch
     from aniworld.models.common.naming import template_path
     from aniworld.models.common.paths import resolve_download_path
+    from aniworld.models.common.subtitles import prepare_soft_subtitle
 
 from ._api import (
     fetch_sources,
@@ -502,7 +504,7 @@ class MiruroEpisode:
         url, headers = source
         import ffmpeg as ffmpeg_python
 
-        vtt_path = target.with_name(f".{self._file_name}.vtt")
+        ass_path = None
         muxed = target.with_name(f".{self._file_name}.subbed.mkv")
         try:
             response = GLOBAL_SESSION.get(
@@ -514,9 +516,11 @@ class MiruroEpisode:
             content = re.sub(r"<[^>]+>", "", response.content.decode("utf-8", "ignore"))
             if "WEBVTT" not in content[:200]:
                 return
-            vtt_path.write_text(content, encoding="utf-8")
+            ass_path = prepare_soft_subtitle(
+                content.encode("utf-8"), target.parent, self._file_name
+            )
             video = ffmpeg_python.input(str(target))
-            subtitle = ffmpeg_python.input(str(vtt_path))
+            subtitle = ffmpeg_python.input(str(ass_path))
             node = ffmpeg_python.output(
                 video,
                 subtitle,
@@ -536,7 +540,8 @@ class MiruroEpisode:
             except (PermissionError, OSError):
                 pass
         finally:
-            vtt_path.unlink(missing_ok=True)
+            if ass_path is not None:
+                ass_path.unlink(missing_ok=True)
             muxed.unlink(missing_ok=True)
 
     def download(self):

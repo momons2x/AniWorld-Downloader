@@ -267,6 +267,36 @@
   --player-status-text: #fcd34d;
   --watch-hero-overlay: rgba(10, 10, 16, 0.92);
 
+  /* ===================================================================
+     Video player controls (the overlay sits on the picture, so it is
+     dark in every theme by default)
+     =================================================================== */
+  --player-bg: #000;
+  --player-fg: #fff;
+  --player-fg-soft: rgba(255, 255, 255, 0.85);
+  --player-fg-dim: rgba(255, 255, 255, 0.5);
+  --player-hover: rgba(255, 255, 255, 0.13);
+  --player-active: rgba(255, 255, 255, 0.2);
+  --player-track: rgba(255, 255, 255, 0.22);
+  --player-buffer: rgba(255, 255, 255, 0.38);
+  --player-thumb: #fff;
+  --player-thumb-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+  --player-shade: rgba(0, 0, 0, 0.86);
+  --player-shade-mid: rgba(0, 0, 0, 0.45);
+  --player-scrim: rgba(0, 0, 0, 0.55);
+  --player-scrim-hover: rgba(0, 0, 0, 0.72);
+  --player-tip-bg: rgba(0, 0, 0, 0.85);
+  --player-menu-bg: rgba(16, 16, 24, 0.96);
+  --player-menu-border: rgba(255, 255, 255, 0.14);
+  --player-menu-sep: rgba(255, 255, 255, 0.12);
+  --player-menu-active: rgba(37, 99, 235, 0.35);
+  --player-menu-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
+  --player-cue-text: #fff;
+  --player-cue-bg: #000;
+  --player-cue-bg-dim: rgba(0, 0, 0, 0.45);
+  --player-cue-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+  --player-cue-outline: 0 0 3px #000, 0 0 7px #000, 0 1px 2px #000;
+
    /* ===================================================================
      The warning banner on the settings page
      =================================================================== */

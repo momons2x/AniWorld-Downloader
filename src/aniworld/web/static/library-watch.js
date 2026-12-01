@@ -25,11 +25,31 @@
   const searchInput = document.getElementById("watchSearch");
   const countEl = document.getElementById("watchCount");
   const episodesEl = document.getElementById("watchEpisodes");
-  const tracksBar = document.getElementById("watchTracks");
-  const audioField = document.getElementById("watchAudioField");
-  const audioSelect = document.getElementById("watchAudioSelect");
-  const subsField = document.getElementById("watchSubsField");
-  const subsSelect = document.getElementById("watchSubsSelect");
+  const shell = document.getElementById("watchPlayerShell");
+  const centerBtn = document.getElementById("wpCenter");
+  const playBtn = document.getElementById("wpPlay");
+  const muteBtn = document.getElementById("wpMute");
+  const volumeInput = document.getElementById("wpVolume");
+  const curEl = document.getElementById("wpCur");
+  const durEl = document.getElementById("wpDur");
+  const seek = document.getElementById("wpSeek");
+  const seekInput = document.getElementById("wpSeekInput");
+  const seekFill = document.getElementById("wpSeekFill");
+  const seekBuffer = document.getElementById("wpSeekBuffer");
+  const seekThumb = document.getElementById("wpSeekThumb");
+  const seekTip = document.getElementById("wpSeekTip");
+  const ccBtn = document.getElementById("wpCc");
+  const settingsBtn = document.getElementById("wpSettings");
+  const pipBtn = document.getElementById("wpPip");
+  const fullBtn = document.getElementById("wpFull");
+  const subsMenu = document.getElementById("wpMenuSubs");
+  const settingsMenu = document.getElementById("wpMenuSettings");
+  const subsList = document.getElementById("wpSubsList");
+  const subsSizeEl = document.getElementById("wpSubsSize");
+  const subsBgEl = document.getElementById("wpSubsBg");
+  const speedList = document.getElementById("wpSpeedList");
+  const audioSection = document.getElementById("wpAudioSection");
+  const audioList = document.getElementById("wpAudioList");
 
   let details = null;
   let flatEpisodes = [];
@@ -45,6 +65,28 @@
   let pollGeneration = 0;
   let lastProgressSave = 0;
   const prewarmed = new Set();
+
+  /* Player state. Tracks come from the last /play payload; the appearance and
+     volume preferences are global, the subtitle/audio choice is per folder. */
+  let audioTracks = [];
+  let subtitleTracks = [];
+  let selectedAudio = null;
+  let selectedSubIndex = "";
+  let subsSize = "m";
+  let subsBg = "solid";
+  let seeking = false;
+  let menuOpen = null;
+  let hideTimer = null;
+  let clickTimer = null;
+  let nativeFullscreen = false;
+  const PLAYER_PREF = {
+    volume: "aniworld.player.volume",
+    muted: "aniworld.player.muted",
+    rate: "aniworld.player.rate",
+    subsSize: "aniworld.player.subsSize",
+    subsBg: "aniworld.player.subsBg",
+  };
+  const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
 
   crumb.textContent = folder || "Library";
   document.title = folder ? `${folder} - Library` : "Library";
@@ -140,6 +182,34 @@
     return Number.isInteger(ordinal) ? ordinal : undefined;
   }
 
+  function getGlobalPref(key) {
+    try {
+      return localStorage.getItem(key);
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function setGlobalPref(key, value) {
+    try {
+      if (value == null || value === "") localStorage.removeItem(key);
+      else localStorage.setItem(key, String(value));
+    } catch (e) {
+      /* storage can be disabled; preferences are optional */
+    }
+  }
+
+  function fmtTime(seconds) {
+    const total = Number.isFinite(seconds) && seconds > 0 ? Math.floor(seconds) : 0;
+    const h = Math.floor(total / 3600);
+    const m = Math.floor((total % 3600) / 60);
+    const s = total % 60;
+    if (h > 0) {
+      return `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+    }
+    return `${m}:${String(s).padStart(2, "0")}`;
+  }
+
   function statusText(state) {
     if (state.stage === "probing") {
       return t("library.probing", "Checking video...");
@@ -168,15 +238,26 @@
     video.querySelectorAll("track[data-watch-track]").forEach((el) => el.remove());
   }
 
+  function updateCcButton() {
+    const on = !!selectedSubIndex;
+    ccBtn.classList.toggle("is-active", on);
+    ccBtn.title = on
+      ? t("player.subtitles_on", "Subtitles on")
+      : t("player.subtitles", "Subtitles");
+  }
+
   function applySubtitleSelection() {
     clearTextTracks();
-    if (!lastPayload) return;
-    const value = subsSelect.value;
-    const track = (lastPayload.subtitle_tracks || []).find(
-      (item) => String(item.index) === value
+    if (!lastPayload) {
+      updateCcButton();
+      return;
+    }
+    const track = subtitleTracks.find(
+      (item) => String(item.index) === selectedSubIndex
     );
     if (!track) {
       for (const textTrack of video.textTracks) textTrack.mode = "disabled";
+      updateCcButton();
       return;
     }
     const element = document.createElement("track");
@@ -193,20 +274,105 @@
     setTimeout(() => {
       for (const textTrack of video.textTracks) textTrack.mode = "showing";
     }, 0);
+    updateCcButton();
+  }
+
+  /* One row in a player menu: check mark, label and an optional right-hand
+     badge (a language code, "5.1"...). */
+  function menuItem(label, checked, onSelect, badge) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "wp-menu-item";
+    button.setAttribute("role", "menuitemradio");
+    button.setAttribute("aria-checked", checked ? "true" : "false");
+    const check = document.createElement("span");
+    check.className = "wp-menu-check";
+    check.textContent = "\u2713";
+    const text = document.createElement("span");
+    text.className = "wp-menu-label";
+    text.textContent = label;
+    button.appendChild(check);
+    button.appendChild(text);
+    if (badge) {
+      const tag = document.createElement("span");
+      tag.className = "wp-menu-badge";
+      tag.textContent = badge;
+      button.appendChild(tag);
+    }
+    button.addEventListener("click", onSelect);
+    return button;
+  }
+
+  function renderSubsMenu() {
+    subsList.innerHTML = "";
+    subsList.appendChild(
+      menuItem(
+        t("player.subtitles_off", "Off"),
+        selectedSubIndex === "",
+        () => chooseSubtitle("")
+      )
+    );
+    subtitleTracks.forEach((track) => {
+      const label =
+        track.label ||
+        t("player.track", "Track {n}", { n: track.index });
+      const lang =
+        track.language && track.language !== "und"
+          ? String(track.language).toUpperCase()
+          : "";
+      subsList.appendChild(
+        menuItem(
+          label,
+          String(track.index) === selectedSubIndex,
+          () => chooseSubtitle(String(track.index)),
+          lang
+        )
+      );
+    });
+  }
+
+  function renderAudioMenu() {
+    audioList.innerHTML = "";
+    const multiple = audioTracks.length > 1;
+    audioSection.hidden = !multiple;
+    if (!multiple) return;
+    audioTracks.forEach((track) => {
+      const label = `${track.label}${track.channels > 2 ? ` (${track.channels}ch)` : ""}`;
+      audioList.appendChild(
+        menuItem(
+          label,
+          track.ordinal === selectedAudio,
+          () => chooseAudio(track.ordinal)
+        )
+      );
+    });
+  }
+
+  function chooseSubtitle(value) {
+    selectedSubIndex = value == null ? "" : String(value);
+    setPref("subs", selectedSubIndex === "" ? "off" : selectedSubIndex);
+    applySubtitleSelection();
+    renderSubsMenu();
+  }
+
+  function chooseAudio(ordinal) {
+    const value = Number(ordinal);
+    if (!Number.isInteger(value) || value === selectedAudio) return;
+    setPref("audio", value);
+    selectedAudio = value;
+    renderAudioMenu();
+    const item = flatEpisodes[currentIndex];
+    if (!item) return;
+    const resume = video.currentTime > 0 ? video.currentTime : undefined;
+    closeMenus();
+    play(item.season, item.episode, currentIndex, { audio: value, resume });
   }
 
   function renderTracks(payload) {
     lastPayload = payload;
-    const audioTracks = payload.audio_tracks || [];
-    const subtitleTracks = payload.subtitle_tracks || [];
+    audioTracks = payload.audio_tracks || [];
+    subtitleTracks = payload.subtitle_tracks || [];
 
-    audioField.hidden = audioTracks.length <= 1;
-    audioSelect.innerHTML = audioTracks
-      .map(
-        (track) =>
-          `<option value="${track.ordinal}">${esc(track.label)}${track.channels > 2 ? ` (${track.channels}ch)` : ""}</option>`
-      )
-      .join("");
     const preferred = preferredAudio();
     const preferredMatch = audioTracks.find(
       (track) => preferred != null && track.ordinal === preferred
@@ -215,25 +381,20 @@
       preferredMatch ||
       audioTracks.find((track) => track.ordinal === payload.selected_audio) ||
       audioTracks[0];
-    if (selected) audioSelect.value = String(selected.ordinal);
+    selectedAudio = selected ? selected.ordinal : null;
 
-    subsField.hidden = subtitleTracks.length === 0;
     const prefSubs = getPref("subs");
-    subsSelect.innerHTML =
-      `<option value="">${esc(t("library.subtitles_off", "Off"))}</option>` +
-      subtitleTracks
-        .map(
-          (track) =>
-            `<option value="${track.index}">${esc(track.label)}</option>`
-        )
-        .join("");
     const subMatch =
-      subtitleTracks.find((track) => String(track.index) === prefSubs) ||
-      subtitleTracks.find((track) => track.default) ||
-      null;
-    subsSelect.value = subMatch ? String(subMatch.index) : "";
+      prefSubs === "off"
+        ? null
+        : subtitleTracks.find((track) => String(track.index) === prefSubs) ||
+          subtitleTracks.find((track) => track.default) ||
+          null;
+    selectedSubIndex = subMatch ? String(subMatch.index) : "";
 
-    tracksBar.hidden = audioField.hidden && subsField.hidden;
+    ccBtn.hidden = subtitleTracks.length === 0;
+    renderSubsMenu();
+    renderAudioMenu();
     applySubtitleSelection();
   }
 
@@ -793,20 +954,520 @@
 
   searchInput.addEventListener("input", renderEpisodes);
 
-  audioSelect.addEventListener("change", () => {
-    const value = Number(audioSelect.value);
-    if (!Number.isInteger(value)) return;
-    setPref("audio", value);
-    const item = flatEpisodes[currentIndex];
-    if (!item) return;
-    const resume = video.currentTime > 0 ? video.currentTime : undefined;
-    play(item.season, item.episode, currentIndex, { audio: value, resume });
-  });
+  /* ===== Custom player ===== */
 
-  subsSelect.addEventListener("change", () => {
-    setPref("subs", subsSelect.value);
-    applySubtitleSelection();
-  });
+  function renderSeg(container, options, current, onPick) {
+    container.innerHTML = "";
+    options.forEach((option) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = option.label;
+      if (option.value === current) button.classList.add("is-active");
+      button.addEventListener("click", () => onPick(option.value));
+      container.appendChild(button);
+    });
+  }
+
+  function applySubsAppearance() {
+    shell.classList.toggle("subs-size-s", subsSize === "s");
+    shell.classList.toggle("subs-size-l", subsSize === "l");
+    shell.classList.toggle("subs-bg-off", subsBg === "off");
+    shell.classList.toggle("subs-bg-dim", subsBg === "dim");
+    shell.classList.toggle("subs-bg-solid", subsBg === "solid");
+    renderSeg(
+      subsSizeEl,
+      [
+        { value: "s", label: t("player.size_small", "Small") },
+        { value: "m", label: t("player.size_normal", "Normal") },
+        { value: "l", label: t("player.size_large", "Large") },
+      ],
+      subsSize,
+      (value) => {
+        subsSize = value;
+        setGlobalPref(PLAYER_PREF.subsSize, value);
+        applySubsAppearance();
+      }
+    );
+    renderSeg(
+      subsBgEl,
+      [
+        { value: "off", label: t("player.bg_off", "Outline") },
+        { value: "dim", label: t("player.bg_dim", "Dim") },
+        { value: "solid", label: t("player.bg_solid", "Solid") },
+      ],
+      subsBg,
+      (value) => {
+        subsBg = value;
+        setGlobalPref(PLAYER_PREF.subsBg, value);
+        applySubsAppearance();
+      }
+    );
+  }
+
+  function setRate(rate) {
+    video.playbackRate = rate;
+    setGlobalPref(PLAYER_PREF.rate, rate);
+    renderSpeedMenu();
+  }
+
+  function applyRate() {
+    const stored = parseFloat(getGlobalPref(PLAYER_PREF.rate));
+    const rate =
+      Number.isFinite(stored) && stored >= 0.25 && stored <= 4 ? stored : 1;
+    video.defaultPlaybackRate = rate;
+    video.playbackRate = rate;
+    renderSpeedMenu();
+  }
+
+  function renderSpeedMenu() {
+    speedList.innerHTML = "";
+    SPEEDS.forEach((rate) => {
+      const label =
+        rate === 1 ? t("player.speed_normal", "Normal") : `${rate}x`;
+      speedList.appendChild(
+        menuItem(
+          label,
+          Math.abs(video.playbackRate - rate) < 0.01,
+          () => setRate(rate)
+        )
+      );
+    });
+  }
+
+  function togglePlay() {
+    if (video.paused || video.ended) {
+      video.play().catch(() => {});
+    } else {
+      video.pause();
+    }
+  }
+
+  function seekTo(seconds) {
+    const duration = Number.isFinite(video.duration) ? video.duration : 0;
+    if (!duration) return;
+    video.currentTime = Math.max(0, Math.min(duration, seconds));
+    updateSeek();
+  }
+
+  function seekBy(delta) {
+    seekTo((video.currentTime || 0) + delta);
+  }
+
+  function updateBuffer() {
+    const duration = Number.isFinite(video.duration) ? video.duration : 0;
+    if (!duration || !video.buffered || !video.buffered.length) {
+      seekBuffer.style.width = "0%";
+      return;
+    }
+    let end = 0;
+    for (let i = 0; i < video.buffered.length; i += 1) {
+      end = Math.max(end, video.buffered.end(i));
+    }
+    seekBuffer.style.width = `${Math.min(100, (end / duration) * 100)}%`;
+  }
+
+  function updateSeek() {
+    const duration = Number.isFinite(video.duration) ? video.duration : 0;
+    const current = Number.isFinite(video.currentTime) ? video.currentTime : 0;
+    const pct = duration ? Math.max(0, Math.min(1, current / duration)) * 100 : 0;
+    if (!seeking) {
+      seekFill.style.width = `${pct}%`;
+      seekThumb.style.left = `${pct}%`;
+      seekInput.value = String(Math.round(pct * 10));
+      curEl.textContent = fmtTime(current);
+    }
+    durEl.textContent = fmtTime(duration);
+    updateBuffer();
+  }
+
+  function updateMuteButton() {
+    const muted = video.muted || video.volume === 0;
+    muteBtn.classList.toggle("is-muted", muted);
+    const label = muted
+      ? t("player.unmute", "Unmute")
+      : t("player.mute", "Mute");
+    muteBtn.setAttribute("aria-label", label);
+    muteBtn.title = label;
+  }
+
+  function applyVolume() {
+    const stored = parseFloat(getGlobalPref(PLAYER_PREF.volume));
+    video.volume = Number.isFinite(stored)
+      ? Math.max(0, Math.min(1, stored))
+      : 1;
+    video.muted = getGlobalPref(PLAYER_PREF.muted) === "1";
+    volumeInput.value = String(video.volume);
+    updateMuteButton();
+  }
+
+  function setVolume(value) {
+    const volume = Math.max(0, Math.min(1, value));
+    video.volume = volume;
+    if (volume > 0) video.muted = false;
+    volumeInput.value = String(volume);
+    setGlobalPref(PLAYER_PREF.volume, volume);
+    setGlobalPref(PLAYER_PREF.muted, video.muted ? "1" : "0");
+    updateMuteButton();
+  }
+
+  function fullscreenElement() {
+    return (
+      document.fullscreenElement || document.webkitFullscreenElement || null
+    );
+  }
+
+  function nativeFullscreenApi() {
+    const api = window.pywebview && window.pywebview.api;
+    if (!api || typeof api.toggle_native_fullscreen !== "function") return null;
+    return api;
+  }
+
+  function setFullscreenVisual(active) {
+    shell.classList.toggle("is-fullscreen", active);
+    document.body.classList.toggle("player-fullscreen", active);
+    const label = active
+      ? t("player.exit_fullscreen", "Exit fullscreen")
+      : t("player.fullscreen", "Fullscreen");
+    fullBtn.setAttribute("aria-label", label);
+    fullBtn.title = label;
+  }
+
+  async function syncNativeFullscreen() {
+    const api = nativeFullscreenApi();
+    if (!api || typeof api.native_fullscreen !== "function") return;
+    try {
+      nativeFullscreen = Boolean(await api.native_fullscreen());
+      setFullscreenVisual(nativeFullscreen);
+    } catch (_) {}
+  }
+
+  async function toggleFullscreen() {
+    if (fullscreenElement()) {
+      if (document.exitFullscreen) {
+        const result = document.exitFullscreen();
+        if (result && typeof result.catch === "function") result.catch(() => {});
+      } else if (document.webkitExitFullscreen) {
+        document.webkitExitFullscreen();
+      }
+      return;
+    }
+
+    const api = nativeFullscreenApi();
+    if (nativeFullscreen) {
+      if (!api) {
+        nativeFullscreen = false;
+        setFullscreenVisual(false);
+        return;
+      }
+      try {
+        nativeFullscreen = Boolean(await api.toggle_native_fullscreen());
+        setFullscreenVisual(nativeFullscreen);
+      } catch (_) {
+        // Keep the current state: the desktop window is still fullscreen.
+      }
+      return;
+    }
+
+    if (api) {
+      try {
+        nativeFullscreen = Boolean(await api.toggle_native_fullscreen());
+        setFullscreenVisual(nativeFullscreen);
+        return;
+      } catch (_) {
+        // Fall through to the browser API if the native call fails.
+      }
+    }
+
+    const request = shell.requestFullscreen || shell.webkitRequestFullscreen;
+    if (request) {
+      const result = request.call(shell);
+      if (result && typeof result.catch === "function") result.catch(() => {});
+      return;
+    }
+    if (video.webkitEnterFullscreen) video.webkitEnterFullscreen();
+  }
+
+  function updateFullscreenState() {
+    setFullscreenVisual(fullscreenElement() === shell || nativeFullscreen);
+  }
+
+  function togglePip() {
+    if (
+      !document.pictureInPictureEnabled ||
+      typeof video.requestPictureInPicture !== "function"
+    ) {
+      return;
+    }
+    const active = document.pictureInPictureElement;
+    const action = active
+      ? document.exitPictureInPicture()
+      : video.requestPictureInPicture();
+    if (action && typeof action.catch === "function") action.catch(() => {});
+  }
+
+  function closeMenus() {
+    menuOpen = null;
+    subsMenu.hidden = true;
+    settingsMenu.hidden = true;
+    ccBtn.setAttribute("aria-expanded", "false");
+    settingsBtn.setAttribute("aria-expanded", "false");
+    shell.classList.remove("menu-open");
+    poke();
+  }
+
+  function toggleMenu(menu, button) {
+    const willOpen = menu.hidden;
+    closeMenus();
+    if (!willOpen) return;
+    menuOpen = menu;
+    menu.hidden = false;
+    button.setAttribute("aria-expanded", "true");
+    shell.classList.add("menu-open");
+    shell.classList.remove("is-idle");
+    clearTimeout(hideTimer);
+  }
+
+  function showControls() {
+    shell.classList.remove("is-idle");
+  }
+
+  function poke() {
+    showControls();
+    clearTimeout(hideTimer);
+    if (!video.paused && !video.ended && !menuOpen) {
+      hideTimer = setTimeout(() => {
+        if (!video.paused && !menuOpen) shell.classList.add("is-idle");
+      }, 2500);
+    }
+  }
+
+  function updatePlayState() {
+    const playing = !video.paused && !video.ended;
+    shell.classList.toggle("is-playing", playing);
+    const label = playing
+      ? t("player.pause", "Pause")
+      : t("player.play", "Play");
+    playBtn.setAttribute("aria-label", label);
+    playBtn.title = label;
+    centerBtn.setAttribute("aria-label", label);
+    centerBtn.title = label;
+    if (playing) {
+      poke();
+    } else {
+      clearTimeout(hideTimer);
+      showControls();
+    }
+  }
+
+  function cycleSubtitles() {
+    if (selectedSubIndex) {
+      chooseSubtitle("");
+      return;
+    }
+    const pref = getPref("subs");
+    const match =
+      subtitleTracks.find((track) => String(track.index) === pref) ||
+      subtitleTracks.find((track) => track.default) ||
+      subtitleTracks[0];
+    if (match) chooseSubtitle(String(match.index));
+  }
+
+  function initPlayer() {
+    subsSize = getGlobalPref(PLAYER_PREF.subsSize) || "m";
+    subsBg = getGlobalPref(PLAYER_PREF.subsBg) || "solid";
+    applySubsAppearance();
+    applyVolume();
+    applyRate();
+    updatePlayState();
+    updateSeek();
+    if (!document.pictureInPictureEnabled) pipBtn.hidden = true;
+    syncNativeFullscreen();
+    window.addEventListener("pywebviewready", syncNativeFullscreen);
+
+    playBtn.addEventListener("click", togglePlay);
+    centerBtn.addEventListener("click", togglePlay);
+
+    video.addEventListener("click", () => {
+      clearTimeout(clickTimer);
+      clickTimer = setTimeout(togglePlay, 200);
+    });
+    video.addEventListener("dblclick", () => {
+      clearTimeout(clickTimer);
+      toggleFullscreen();
+    });
+
+    video.addEventListener("play", updatePlayState);
+    video.addEventListener("pause", updatePlayState);
+    video.addEventListener("ended", updatePlayState);
+    video.addEventListener("timeupdate", updateSeek);
+    video.addEventListener("durationchange", updateSeek);
+    video.addEventListener("progress", updateBuffer);
+    video.addEventListener("loadedmetadata", () => {
+      applyRate();
+      updateSeek();
+    });
+    video.addEventListener("ratechange", renderSpeedMenu);
+    video.addEventListener("volumechange", () => {
+      volumeInput.value = String(video.volume);
+      updateMuteButton();
+    });
+
+    muteBtn.addEventListener("click", () => {
+      video.muted = !video.muted;
+      setGlobalPref(PLAYER_PREF.muted, video.muted ? "1" : "0");
+      updateMuteButton();
+    });
+    volumeInput.addEventListener("input", () => {
+      setVolume(Number(volumeInput.value));
+    });
+
+    seekInput.addEventListener("input", () => {
+      seeking = true;
+      const duration = Number.isFinite(video.duration) ? video.duration : 0;
+      const pct = Number(seekInput.value) / 10;
+      seekFill.style.width = `${pct}%`;
+      seekThumb.style.left = `${pct}%`;
+      curEl.textContent = fmtTime((pct / 100) * duration);
+    });
+    seekInput.addEventListener("change", () => {
+      const duration = Number.isFinite(video.duration) ? video.duration : 0;
+      const pct = Number(seekInput.value) / 10;
+      if (duration) video.currentTime = (pct / 100) * duration;
+      seeking = false;
+      updateSeek();
+    });
+    seekInput.addEventListener("pointercancel", () => {
+      seeking = false;
+      updateSeek();
+    });
+
+    seek.addEventListener("pointermove", (event) => {
+      const duration = Number.isFinite(video.duration) ? video.duration : 0;
+      const rect = seek.getBoundingClientRect();
+      if (!rect.width) return;
+      const ratio = Math.max(
+        0,
+        Math.min(1, (event.clientX - rect.left) / rect.width)
+      );
+      seekTip.hidden = false;
+      seekTip.textContent = fmtTime(ratio * duration);
+      seekTip.style.left = `${ratio * 100}%`;
+    });
+    seek.addEventListener("pointerleave", () => {
+      seekTip.hidden = true;
+    });
+
+    ccBtn.addEventListener("click", (event) => {
+      event.stopPropagation();
+      renderSubsMenu();
+      toggleMenu(subsMenu, ccBtn);
+    });
+    settingsBtn.addEventListener("click", (event) => {
+      event.stopPropagation();
+      renderSpeedMenu();
+      renderAudioMenu();
+      toggleMenu(settingsMenu, settingsBtn);
+    });
+    pipBtn.addEventListener("click", togglePip);
+    fullBtn.addEventListener("click", toggleFullscreen);
+
+    document.addEventListener("fullscreenchange", updateFullscreenState);
+    document.addEventListener("webkitfullscreenchange", updateFullscreenState);
+
+    document.addEventListener("click", (event) => {
+      if (!menuOpen) return;
+      if (menuOpen.contains(event.target)) return;
+      if (event.target.closest("#wpCc, #wpSettings")) return;
+      closeMenus();
+    });
+
+    shell.addEventListener("pointermove", poke);
+    shell.addEventListener("pointerleave", () => {
+      if (!video.paused && !menuOpen) shell.classList.add("is-idle");
+    });
+    shell.addEventListener("focusin", showControls);
+    shell.addEventListener("touchstart", poke, { passive: true });
+
+    document.addEventListener("keydown", (event) => {
+      if (document.body.dataset.modal === "open") return;
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      const target = event.target;
+      const tag = target && target.tagName ? target.tagName.toLowerCase() : "";
+      if (
+        tag === "input" ||
+        tag === "select" ||
+        tag === "textarea" ||
+        (target && target.isContentEditable)
+      ) {
+        return;
+      }
+      const key = event.key;
+      if (key === "Escape") {
+        if (menuOpen) {
+          closeMenus();
+          event.preventDefault();
+          return;
+        }
+        if (nativeFullscreen) {
+          toggleFullscreen();
+          event.preventDefault();
+          return;
+        }
+      }
+      if (tag === "button") return;
+      switch (key) {
+        case " ":
+        case "k":
+        case "K":
+          togglePlay();
+          event.preventDefault();
+          break;
+        case "ArrowLeft":
+          seekBy(-5);
+          event.preventDefault();
+          break;
+        case "ArrowRight":
+          seekBy(5);
+          event.preventDefault();
+          break;
+        case "j":
+        case "J":
+          seekBy(-10);
+          event.preventDefault();
+          break;
+        case "l":
+        case "L":
+          seekBy(10);
+          event.preventDefault();
+          break;
+        case "ArrowUp":
+          setVolume(video.volume + 0.05);
+          event.preventDefault();
+          break;
+        case "ArrowDown":
+          setVolume(video.volume - 0.05);
+          event.preventDefault();
+          break;
+        case "m":
+        case "M":
+          muteBtn.click();
+          event.preventDefault();
+          break;
+        case "f":
+        case "F":
+          toggleFullscreen();
+          event.preventDefault();
+          break;
+        case "c":
+        case "C":
+          cycleSubtitles();
+          event.preventDefault();
+          break;
+        default:
+          break;
+      }
+    });
+  }
 
   seasonSelect.addEventListener("change", () => {
     const chapter = seasonSelect.value;
@@ -859,5 +1520,6 @@
     await resumeFromUrl();
   }
 
+  initPlayer();
   boot();
 })();

@@ -146,6 +146,51 @@ def test_missing_webview2_gives_the_download_link(monkeypatch):
     assert opened and "webview2" in opened[0].lower()
 
 
+def test_native_fullscreen_bridge_tracks_the_window_state():
+    window = Mock()
+    bridge = desktop._NativeFullscreen(window)
+
+    assert bridge.native_fullscreen() is False
+    assert bridge.toggle_native_fullscreen() is True
+    window.toggle_fullscreen.assert_called_once_with()
+    assert bridge.native_fullscreen() is True
+
+    assert bridge.toggle_native_fullscreen() is False
+    assert window.toggle_fullscreen.call_count == 2
+
+
+def test_native_fullscreen_bridge_is_exposed_to_the_page():
+    window = Mock()
+    bridge = desktop._NativeFullscreen(window)
+
+    bridge.install()
+
+    exposed = {func.__name__ for func in window.expose.call_args.args}
+    assert exposed == {"toggle_native_fullscreen", "native_fullscreen"}
+
+
+def test_open_window_exposes_the_native_fullscreen_bridge(monkeypatch):
+    class FakeWebview:
+        def __init__(self):
+            self.settings = {}
+            self.window = Mock()
+            self.windows = [self.window]
+
+        def create_window(self, *_args, **_kwargs):
+            return self.window
+
+        def start(self, **_kwargs):
+            pass
+
+    fake = FakeWebview()
+    monkeypatch.setitem(sys.modules, "webview", fake)
+    monkeypatch.setattr(desktop, "_webview2_installed", lambda: True)
+
+    assert desktop._open_window("http://localhost:1") == 0
+    exposed = {func.__name__ for func in fake.window.expose.call_args.args}
+    assert exposed == {"toggle_native_fullscreen", "native_fullscreen"}
+
+
 def test_wait_for_server_prefers_a_reported_error():
     message = desktop._wait_for_server(
         "http://127.0.0.1:1", _AliveThread(), [RuntimeError("nope")], timeout=1

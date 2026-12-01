@@ -151,6 +151,39 @@ def _wait_for_server(url: str, thread, errors, timeout: float = SERVER_TIMEOUT):
     return f"The web server did not answer within {int(timeout)} seconds."
 
 
+class _NativeFullscreen:
+    """Bridge the player's fullscreen button to the real desktop window.
+
+    HTML fullscreen only expands the element inside the WebView, which still
+    leaves the app's title bar and borders on screen. The page calls this
+    bridge when it runs inside the desktop shell, so the window itself goes
+    borderless and fills the monitor like VLC or YouTube.
+    """
+
+    def __init__(self, window):
+        self._window = window
+        self._lock = threading.Lock()
+        self._active = False
+
+    def native_fullscreen(self) -> bool:
+        """Current state, used to restore the button icon after a reload."""
+        with self._lock:
+            return self._active
+
+    def toggle_native_fullscreen(self) -> bool:
+        """Toggle the native window and return the new state."""
+        with self._lock:
+            self._window.toggle_fullscreen()
+            self._active = not self._active
+            return self._active
+
+    def install(self) -> None:
+        self._window.expose(
+            self.toggle_native_fullscreen,
+            self.native_fullscreen,
+        )
+
+
 def _open_window(url: str, on_ready=None) -> int:
     try:
         import webview
@@ -183,7 +216,7 @@ def _open_window(url: str, on_ready=None) -> int:
     webview.settings["ALLOW_DOWNLOADS"] = True  # settings -> Export .env
     webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True  # target=_blank
 
-    webview.create_window(
+    window = webview.create_window(
         APP_TITLE,
         url,
         width=WINDOW_SIZE[0],
@@ -191,6 +224,8 @@ def _open_window(url: str, on_ready=None) -> int:
         min_size=WINDOW_MIN_SIZE,
         background_color=BACKGROUND,
     )
+    if window is not None:
+        _NativeFullscreen(window).install()
 
     icon = _icon()
 

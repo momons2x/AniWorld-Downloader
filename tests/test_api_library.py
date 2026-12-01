@@ -513,6 +513,16 @@ def test_the_library_page_renders(client):
     assert client.get("/library").status_code == 200
 
 
+def test_the_watch_page_uses_the_custom_player(client):
+    body = client.get("/library/watch?folder=Example").data
+    assert b'id="watchPlayer"' in body
+    assert b'id="wpControls"' in body
+    assert b'id="wpSeekInput"' in body
+    assert b'id="wpFull"' in body
+    assert b'id="wpCc"' in body
+    assert b'watch-video" controls' not in body
+
+
 def test_adult_sites_are_never_rendered(client):
     body = client.get("/").data
     assert b'data-site="htv"' not in body

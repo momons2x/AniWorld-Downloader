@@ -165,6 +165,34 @@
   --player-status-text: #fcd34d;
   --watch-hero-overlay: rgba(10, 10, 16, 0.92);
 
+  /* Video player overlay. It sits on top of the picture, so it stays dark in
+     every theme unless one repaints these tokens. */
+  --player-bg: #000;
+  --player-fg: #fff;
+  --player-fg-soft: rgba(255, 255, 255, 0.85);
+  --player-fg-dim: rgba(255, 255, 255, 0.5);
+  --player-hover: rgba(255, 255, 255, 0.13);
+  --player-active: rgba(255, 255, 255, 0.2);
+  --player-track: rgba(255, 255, 255, 0.22);
+  --player-buffer: rgba(255, 255, 255, 0.38);
+  --player-thumb: #fff;
+  --player-thumb-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+  --player-shade: rgba(0, 0, 0, 0.86);
+  --player-shade-mid: rgba(0, 0, 0, 0.45);
+  --player-scrim: rgba(0, 0, 0, 0.55);
+  --player-scrim-hover: rgba(0, 0, 0, 0.72);
+  --player-tip-bg: rgba(0, 0, 0, 0.85);
+  --player-menu-bg: rgba(16, 16, 24, 0.96);
+  --player-menu-border: rgba(255, 255, 255, 0.14);
+  --player-menu-sep: rgba(255, 255, 255, 0.12);
+  --player-menu-active: rgba(37, 99, 235, 0.35);
+  --player-menu-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
+  --player-cue-text: #fff;
+  --player-cue-bg: #000;
+  --player-cue-bg-dim: rgba(0, 0, 0, 0.45);
+  --player-cue-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+  --player-cue-outline: 0 0 3px #000, 0 0 7px #000, 0 1px 2px #000;
+
   /* Odds and ends */
   --badge-downloaded-bg: rgba(34, 197, 94, 0.9);
   --card-hover-border: rgba(37, 99, 235, 0.3);
@@ -3279,38 +3307,300 @@ body.discover-mode #genreBar { display: none !important; }
   display: block;
   object-fit: contain;
 }
-.watch-player-wrap .player-status {
+.watch-player .player-status {
   position: absolute;
   left: 50%;
   top: 12px;
   transform: translateX(-50%);
+  z-index: 5;
+  max-width: calc(100% - 24px);
   padding: 8px 14px;
   border-radius: 8px;
   border: 1px solid var(--border-soft);
   background: var(--surface-modal);
   font-size: 0.85rem;
+  text-align: center;
+  white-space: normal;
+}
+
+/* ===== Custom video player ===== */
+.watch-player {
+  position: relative;
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: var(--player-bg);
+  outline: none;
+}
+.watch-player:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
+.watch-player .watch-video { border-radius: 0; }
+
+.wp-controls {
+  position: absolute;
+  inset: auto 0 0 0;
+  z-index: 3;
+  padding: 36px 12px 10px;
+  background: linear-gradient(to top, var(--player-shade), var(--player-shade-mid) 55%, transparent);
+  color: var(--player-fg);
+  opacity: 1;
+  transition: opacity 0.18s var(--ease);
+}
+.watch-player.is-idle { cursor: none; }
+.watch-player.is-idle .wp-controls { opacity: 0; pointer-events: none; }
+
+.wp-seek {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 16px;
+  margin-bottom: 2px;
+  cursor: pointer;
+}
+.wp-seek-track,
+.wp-seek-buffer,
+.wp-seek-fill {
+  position: absolute;
+  left: 0;
+  top: 6px;
+  height: 4px;
+  border-radius: var(--radius-pill);
+  pointer-events: none;
+}
+.wp-seek-track { right: 0; background: var(--player-track); }
+.wp-seek-buffer { width: 0; background: var(--player-buffer); }
+.wp-seek-fill { width: 0; background: var(--gradient-progress); }
+.wp-seek-thumb {
+  position: absolute;
+  left: 0;
+  top: 2px;
+  width: 12px;
+  height: 12px;
+  margin-left: -6px;
+  border-radius: 50%;
+  background: var(--player-thumb);
+  box-shadow: var(--player-thumb-shadow);
+  opacity: 0;
+  transition: opacity 0.12s;
+  pointer-events: none;
+}
+.wp-seek:hover .wp-seek-thumb,
+.wp-seek:focus-within .wp-seek-thumb { opacity: 1; }
+.wp-seek-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.wp-tip {
+  position: absolute;
+  bottom: 20px;
+  transform: translateX(-50%);
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--player-tip-bg);
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.wp-bar { display: flex; align-items: center; gap: 4px; }
+.wp-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--player-fg);
+  cursor: pointer;
+}
+.wp-btn:hover { background: var(--player-hover); }
+.wp-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.wp-btn svg { display: block; width: 20px; height: 20px; }
+.wp-cc {
+  width: auto;
+  padding: 0 8px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+.wp-cc.is-active { background: var(--player-active); }
+
+.wp-play .icon-pause { display: none; }
+.watch-player.is-playing .wp-play .icon-play { display: none; }
+.watch-player.is-playing .wp-play .icon-pause { display: block; }
+.wp-mute .icon-vol-off { display: none; }
+.wp-mute.is-muted .icon-vol-on { display: none; }
+.wp-mute.is-muted .icon-vol-off { display: block; }
+.wp-full .icon-exit-full { display: none; }
+.watch-player.is-fullscreen .wp-full .icon-full { display: none; }
+.watch-player.is-fullscreen .wp-full .icon-exit-full { display: block; }
+
+.wp-volume { display: flex; align-items: center; gap: 2px; }
+.wp-volume-input {
+  width: 0;
+  opacity: 0;
+  accent-color: var(--player-fg);
+  cursor: pointer;
+  transition: width 0.18s var(--ease), opacity 0.18s var(--ease);
+}
+.wp-volume:hover .wp-volume-input,
+.wp-volume:focus-within .wp-volume-input { width: 72px; opacity: 1; }
+@media (hover: none) {
+  .wp-volume-input { width: 72px; opacity: 1; }
+}
+
+.wp-time {
+  margin-left: 2px;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--player-fg-soft);
   white-space: nowrap;
 }
-.watch-tracks {
+.wp-time-sep { margin: 0 3px; color: var(--player-fg-dim); }
+.wp-spacer { flex: 1; }
+
+.wp-center {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  width: 72px;
+  height: 72px;
+  margin: auto;
   display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  margin-top: 10px;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 50%;
+  background: var(--player-scrim);
+  color: var(--player-fg);
+  cursor: pointer;
+  backdrop-filter: blur(4px);
+  transition: opacity 0.18s, transform 0.18s;
 }
-.watch-track-field {
+.wp-center:hover { background: var(--player-scrim-hover); transform: scale(1.04); }
+.wp-center svg { width: 34px; height: 34px; margin-left: 4px; }
+.watch-player.is-playing .wp-center,
+.watch-player.is-idle .wp-center { opacity: 0; pointer-events: none; }
+
+.wp-menu {
+  position: absolute;
+  right: 12px;
+  bottom: 64px;
+  z-index: 4;
+  width: 240px;
+  max-height: calc(100% - 76px);
+  overflow-y: auto;
+  padding: 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--player-menu-border);
+  background: var(--player-menu-bg);
+  color: var(--player-fg);
+  box-shadow: var(--player-menu-shadow);
+}
+.wp-menu-head {
+  padding: 6px 8px 4px;
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--player-fg-dim);
+}
+.wp-menu-list { display: flex; flex-direction: column; }
+.wp-menu-sep { height: 1px; margin: 6px 4px; background: var(--player-menu-sep); }
+.wp-menu-item {
   display: flex;
   align-items: center;
   gap: 8px;
+  width: 100%;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--player-fg);
   font-size: 0.8rem;
-  color: var(--text-muted);
+  text-align: left;
+  cursor: pointer;
 }
-.watch-track-field select {
-  max-width: 260px;
-  padding: 6px 10px;
-  border-radius: 8px;
-  border: 1px solid var(--border-soft);
-  background: var(--surface-subtle);
-  color: var(--text-bright);
+.wp-menu-item:hover { background: var(--player-hover); }
+.wp-menu-item[aria-checked="true"] { background: var(--player-menu-active); }
+.wp-menu-check { flex: none; width: 14px; opacity: 0; }
+.wp-menu-item[aria-checked="true"] .wp-menu-check { opacity: 1; }
+.wp-menu-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wp-menu-badge { flex: none; font-size: 0.65rem; color: var(--player-fg-dim); }
+.wp-seg { display: flex; gap: 4px; padding: 2px 4px 6px; }
+.wp-seg button {
+  flex: 1;
+  padding: 6px 4px;
+  border: 1px solid var(--player-menu-border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--player-fg);
+  font-size: 0.72rem;
+  cursor: pointer;
+}
+.wp-seg button:hover { background: var(--player-hover); }
+.wp-seg button.is-active { background: var(--accent); border-color: var(--accent); }
+
+body.player-fullscreen { overflow: hidden; }
+
+.watch-player:fullscreen,
+.watch-player:-webkit-full-screen,
+.watch-player.is-fullscreen {
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+  background: var(--player-bg);
+}
+.watch-player.is-fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  width: 100vw;
+  height: 100vh;
+}
+.watch-player:fullscreen .watch-video,
+.watch-player:-webkit-full-screen .watch-video,
+.watch-player.is-fullscreen .watch-video {
+  width: 100%;
+  height: 100%;
+  aspect-ratio: auto;
+  border-radius: 0;
+}
+
+/* Subtitle appearance, driven by the CC menu. ::cue supports only a subset,
+   but size and background cover what matters. */
+.watch-player .watch-video::cue {
+  color: var(--player-cue-text);
+  background-color: var(--player-cue-bg);
+  text-shadow: var(--player-cue-shadow);
+}
+.watch-player.subs-size-s .watch-video::cue { font-size: 0.82em; }
+.watch-player.subs-size-l .watch-video::cue { font-size: 1.3em; }
+.watch-player.subs-bg-off .watch-video::cue {
+  background-color: transparent;
+  text-shadow: var(--player-cue-outline);
+}
+.watch-player.subs-bg-dim .watch-video::cue { background-color: var(--player-cue-bg-dim); }
+.watch-player.subs-bg-solid .watch-video::cue { background-color: var(--player-cue-bg); }
+
+@media (max-width: 560px) {
+  .wp-controls { padding: 24px 8px 8px; }
+  .wp-time { display: none; }
+  .wp-btn { width: 32px; height: 32px; }
+  .wp-menu { right: 8px; width: calc(100% - 16px); max-width: 260px; }
 }
 .watch-info { margin-top: 14px; }
 .watch-hero {

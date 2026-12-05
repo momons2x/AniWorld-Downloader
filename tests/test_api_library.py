@@ -520,6 +520,8 @@ def test_the_watch_page_uses_the_custom_player(client):
     assert b'id="wpSeekInput"' in body
     assert b'id="wpFull"' in body
     assert b'id="wpCc"' in body
+    assert b'id="wpSkip"' in body
+    assert b'id="wpSkipPrefList"' in body
     assert b'watch-video" controls' not in body
 
 
@@ -550,6 +552,7 @@ def test_meta_endpoint_returns_anilist_metadata(client, episode_file, monkeypatc
     def fake_get(folder, refresh=False):
         return {
             "anilist_id": 20,
+            "mal_id": 20,
             "title_en": "Naruto",
             "genres": ["Action"],
             "score": 78,
@@ -565,6 +568,7 @@ def test_meta_endpoint_returns_anilist_metadata(client, episode_file, monkeypatc
     assert response.status_code == 200
     data = response.get_json()
     assert data["title_en"] == "Naruto"
+    assert data["mal_id"] == 20
     assert data["score"] == 78
 
 
@@ -574,6 +578,106 @@ def test_meta_endpoint_404_without_a_match(client, episode_file, monkeypatch):
         "aniworld.web.views.api_library.anilist.get_meta", lambda folder, refresh=False: None
     )
     assert client.get("/api/library/meta?folder=Naruto").status_code == 404
+
+
+def test_library_meta_keeps_the_mal_id(fresh_db):
+    db.set_library_meta("Naruto", {"anilist_id": 20, "mal_id": 20})
+    assert db.get_library_meta("Naruto")["mal_id"] == 20
+
+
+def test_skip_endpoint_returns_normalised_results(client, episode_file, monkeypatch):
+    episode_file("Naruto", 1, 3)
+    db.set_library_meta("Naruto", {"anilist_id": 20, "mal_id": 20})
+    calls = {}
+
+    def fake_skip(mal_id, episode_number, episode_length):
+        calls.update(
+            mal_id=mal_id,
+            episode_number=episode_number,
+            episode_length=episode_length,
+        )
+        return {
+            "found": True,
+            "results": [{"type": "op", "start": 12.5, "end": 102.75}],
+        }
+
+    monkeypatch.setattr(
+        "aniworld.web.views.api_library.aniskip.get_web_skip_times", fake_skip
+    )
+    response = client.get(
+        "/api/library/skip-times?folder=Naruto&season=1&episode=3&length=1420.5"
+    )
+    assert response.status_code == 200
+    assert response.get_json() == {
+        "found": True,
+        "results": [{"type": "op", "start": 12.5, "end": 102.75}],
+    }
+    assert calls == {"mal_id": 20, "episode_number": 3, "episode_length": 1420}
+
+
+def test_skip_endpoint_refreshes_old_metadata_without_a_mal_id(
+    client, episode_file, monkeypatch
+):
+    episode_file("Naruto", 1, 1)
+    calls = []
+
+    def fake_meta(folder, refresh=False):
+        calls.append(refresh)
+        return {"anilist_id": 20, "mal_id": 20 if refresh else None}
+
+    monkeypatch.setattr(
+        "aniworld.web.views.api_library.anilist.get_meta", fake_meta
+    )
+    monkeypatch.setattr(
+        "aniworld.web.views.api_library.aniskip.get_web_skip_times",
+        lambda *args: {"found": False, "results": []},
+    )
+    response = client.get(
+        "/api/library/skip-times?folder=Naruto&season=1&episode=1&length=1420"
+    )
+    assert response.status_code == 200
+    assert calls == [False, True]
+
+
+def test_skip_endpoint_is_quiet_without_metadata(client, episode_file, monkeypatch):
+    episode_file("Naruto", 1, 1)
+    monkeypatch.setattr(
+        "aniworld.web.views.api_library.anilist.get_meta",
+        lambda folder, refresh=False: None,
+    )
+    monkeypatch.setattr(
+        "aniworld.web.views.api_library.aniskip.get_web_skip_times",
+        lambda *args: pytest.fail("AniSkip should not be called"),
+    )
+    response = client.get(
+        "/api/library/skip-times?folder=Naruto&season=1&episode=1&length=1420"
+    )
+    assert response.status_code == 200
+    assert response.get_json() == {"found": False, "results": []}
+
+
+def test_skip_endpoint_needs_an_episode_length(client, monkeypatch):
+    monkeypatch.setattr(
+        "aniworld.web.views.api_library.aniskip.get_web_skip_times",
+        lambda *args: pytest.fail("AniSkip should not be called"),
+    )
+    response = client.get(
+        "/api/library/skip-times?folder=Naruto&season=1&episode=1&length=0"
+    )
+    assert response.status_code == 200
+    assert response.get_json() == {"found": False, "results": []}
+
+
+def test_skip_endpoint_skips_movies_without_a_lookup(client, monkeypatch):
+    monkeypatch.setattr(
+        "aniworld.web.views.api_library.aniskip.get_web_skip_times",
+        lambda *args: pytest.fail("AniSkip should not be called"),
+    )
+    response = client.get(
+        "/api/library/skip-times?folder=Naruto&season=movie&episode=1"
+    )
+    assert response.status_code == 200
+    assert response.get_json() == {"found": False, "results": []}
 
 
 def test_play_endpoint_mints_token_and_streams(client, episode_file, monkeypatch):

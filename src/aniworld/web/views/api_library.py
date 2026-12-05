@@ -4,6 +4,7 @@ import re
 
 from flask import Response, abort, jsonify, request, send_file
 
+from ... import aniskip
 from ...logger import get_logger
 from .. import anilist, db, library, playback
 from ..settings_store import library_enabled
@@ -26,6 +27,7 @@ def register(bp):
     bp.add_url_rule("/library/stream", view_func=library_stream)
     bp.add_url_rule("/library/subtitles", view_func=library_subtitles)
     bp.add_url_rule("/library/progress", view_func=library_progress, methods=["POST"])
+    bp.add_url_rule("/library/skip-times", view_func=library_skip_times)
 
 
 def _guard():
@@ -302,6 +304,43 @@ def library_subtitles():
     )
     response.headers["Cache-Control"] = "public, max-age=3600"
     return response
+
+
+def library_skip_times():
+    _guard()
+    folder = (request.args.get("folder") or "").strip()
+    season = (request.args.get("season") or "").strip()
+    episode = (request.args.get("episode") or "").strip()
+    if not folder or not season or not episode:
+        return jsonify({"error": "folder, season and episode are required"}), 400
+
+    if season == "movie":
+        return jsonify({"found": False, "results": []})
+
+    try:
+        episode_number = int(episode)
+    except (TypeError, ValueError):
+        return jsonify({"error": "invalid episode"}), 400
+
+    length = 0
+    raw_length = (request.args.get("length") or "").strip()
+    if raw_length:
+        try:
+            length = max(0, int(float(raw_length)))
+        except (TypeError, ValueError):
+            length = 0
+
+    if length <= 0:
+        return jsonify({"found": False, "results": []})
+
+    meta = anilist.get_meta(folder)
+    if not meta or not meta.get("mal_id"):
+        meta = anilist.get_meta(folder, refresh=True)
+    mal_id = (meta or {}).get("mal_id")
+    if not mal_id:
+        return jsonify({"found": False, "results": []})
+
+    return jsonify(aniskip.get_web_skip_times(mal_id, episode_number, length))
 
 
 def library_progress():

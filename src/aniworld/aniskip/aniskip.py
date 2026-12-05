@@ -10,6 +10,8 @@ except ImportError:
     from aniworld.config import GLOBAL_SESSION, MPV_SCRIPTS_DIR, logger
 
 ANISKIP_API_URL = "https://api.aniskip.com/v1/skip-times/{}/{}?types=op&types=ed"
+ANISKIP_V2_API_URL = "https://api.aniskip.com/v2/skip-times/{}/{}"
+ANISKIP_TYPES = ("op", "ed", "mixed-op", "mixed-ed", "recap")
 
 
 def setup_aniskip():
@@ -45,10 +47,60 @@ def setup_aniskip():
 
 def get_skip_times(mal_id: int, episode_number: int):
     url = ANISKIP_API_URL.format(mal_id, episode_number)
-    res = GLOBAL_SESSION.get(url)
+    res = GLOBAL_SESSION.get(
+        url, headers={"Accept-Encoding": "gzip, deflate"}
+    )
     if res.status_code == 200:
         return res.json()
     return None
+
+
+def normalize_skip_times(data):
+    if not isinstance(data, dict) or data.get("found") is not True:
+        return {"found": False, "results": []}
+
+    results = []
+    for entry in data.get("results") or []:
+        interval = entry.get("interval") or {}
+        start = interval.get("start_time", interval.get("startTime"))
+        end = interval.get("end_time", interval.get("endTime"))
+        skip_type = entry.get("skip_type") or entry.get("skipType") or ""
+        if skip_type == "mixed-op":
+            skip_type = "op"
+        elif skip_type == "mixed-ed":
+            skip_type = "ed"
+        try:
+            start = float(start)
+            end = float(end)
+        except (TypeError, ValueError):
+            continue
+        if end <= start:
+            continue
+        results.append({"type": str(skip_type), "start": start, "end": end})
+
+    results.sort(key=lambda item: item["start"])
+    return {"found": bool(results), "results": results}
+
+
+def get_web_skip_times(mal_id, episode_number, episode_length=0):
+    if not mal_id:
+        return {"found": False, "results": []}
+    url = ANISKIP_V2_API_URL.format(int(mal_id), int(episode_number))
+    params = [("types", skip_type) for skip_type in ANISKIP_TYPES]
+    params.append(("episodeLength", int(episode_length or 0)))
+    try:
+        res = GLOBAL_SESSION.get(
+            url,
+            params=params,
+            timeout=10,
+            headers={"Accept-Encoding": "gzip, deflate"},
+        )
+        if res.status_code != 200:
+            return {"found": False, "results": []}
+        return normalize_skip_times(res.json())
+    except Exception as exc:
+        logger.warning("AniSkip lookup failed for %s/%s: %s", mal_id, episode_number, exc)
+        return {"found": False, "results": []}
 
 
 def ftoi(seconds: float) -> int:

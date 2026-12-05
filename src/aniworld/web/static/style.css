@@ -3467,6 +3467,24 @@ body.discover-mode #genreBar { display: none !important; }
 .wp-time-sep { margin: 0 3px; color: var(--player-fg-dim); }
 .wp-spacer { flex: 1; }
 
+.wp-skip {
+  position: absolute;
+  right: 16px;
+  bottom: 96px;
+  z-index: 4;
+  padding: 8px 16px;
+  border: 1px solid var(--player-menu-border);
+  border-radius: var(--radius-xs);
+  background: var(--player-scrim);
+  color: var(--player-fg);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  backdrop-filter: blur(4px);
+}
+.wp-skip:hover { background: var(--player-scrim-hover); }
+.wp-skip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
 .wp-center {
   position: absolute;
   inset: 0;
@@ -3600,6 +3618,7 @@ body.player-fullscreen { overflow: hidden; }
   .wp-controls { padding: 24px 8px 8px; }
   .wp-time { display: none; }
   .wp-btn { width: 32px; height: 32px; }
+  .wp-skip { right: 8px; bottom: 84px; padding: 7px 12px; }
   .wp-menu { right: 8px; width: calc(100% - 16px); max-width: 260px; }
 }
 .watch-info { margin-top: 14px; }

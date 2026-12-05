@@ -201,6 +201,7 @@ _SCHEMA = (
     CREATE TABLE IF NOT EXISTS library_meta (
         folder TEXT PRIMARY KEY,
         anilist_id INTEGER,
+        mal_id INTEGER,
         title_en TEXT NOT NULL DEFAULT '',
         title_romaji TEXT NOT NULL DEFAULT '',
         cover TEXT NOT NULL DEFAULT '',
@@ -226,7 +227,7 @@ _MIGRATIONS = {
         "sso_issuer": "TEXT",
     },
     "custom_paths": {"default_sites": "TEXT NOT NULL DEFAULT ''"},
-    "library_meta": {"hidden": "INTEGER NOT NULL DEFAULT 0"},
+    "library_meta": {"hidden": "INTEGER NOT NULL DEFAULT 0", "mal_id": "INTEGER"},
     "download_queue": {
         "position": "INTEGER NOT NULL DEFAULT 0",
         "custom_path_id": "INTEGER",
@@ -981,10 +982,11 @@ def set_library_meta(folder, meta):
     """Store (or replace) cached AniList metadata for one folder."""
     with session() as conn:
         conn.execute(
-            "INSERT INTO library_meta (folder, anilist_id, title_en, title_romaji, "
+            "INSERT INTO library_meta (folder, anilist_id, mal_id, title_en, title_romaji, "
             "cover, banner, genres, score, year, format, status, episode_count, "
-            "description, fetched_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now')) "
+            "description, fetched_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now')) "
             "ON CONFLICT(folder) DO UPDATE SET anilist_id = excluded.anilist_id, "
+            "mal_id = excluded.mal_id, "
             "title_en = excluded.title_en, title_romaji = excluded.title_romaji, "
             "cover = excluded.cover, banner = excluded.banner, genres = excluded.genres, "
             "score = excluded.score, year = excluded.year, format = excluded.format, "
@@ -993,6 +995,7 @@ def set_library_meta(folder, meta):
             (
                 folder,
                 meta.get("anilist_id"),
+                meta.get("mal_id"),
                 meta.get("title_en") or "",
                 meta.get("title_romaji") or "",
                 meta.get("cover") or "",

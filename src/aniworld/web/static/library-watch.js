@@ -50,6 +50,8 @@
   const speedList = document.getElementById("wpSpeedList");
   const audioSection = document.getElementById("wpAudioSection");
   const audioList = document.getElementById("wpAudioList");
+  const skipBtn = document.getElementById("wpSkip");
+  const skipPrefList = document.getElementById("wpSkipPrefList");
 
   let details = null;
   let flatEpisodes = [];
@@ -65,7 +67,6 @@
   let pollGeneration = 0;
   let lastProgressSave = 0;
   const prewarmed = new Set();
-
   /* Player state. Tracks come from the last /play payload; the appearance and
      volume preferences are global, the subtitle/audio choice is per folder. */
   let audioTracks = [];
@@ -79,12 +80,19 @@
   let hideTimer = null;
   let clickTimer = null;
   let nativeFullscreen = false;
+  let autoSkip = false;
+  let skipTimes = [];
+  let activeSkip = null;
+  let skipLoadedKey = "";
+  let skipRequest = 0;
+  const skippedIntervals = new Set();
   const PLAYER_PREF = {
     volume: "aniworld.player.volume",
     muted: "aniworld.player.muted",
     rate: "aniworld.player.rate",
     subsSize: "aniworld.player.subsSize",
     subsBg: "aniworld.player.subsBg",
+    autoSkip: "aniworld.player.autoSkip",
   };
   const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
 
@@ -348,6 +356,125 @@
     });
   }
 
+  function toggleItem(label, checked, onSelect) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "wp-menu-item";
+    button.setAttribute("role", "menuitemcheckbox");
+    button.setAttribute("aria-checked", checked ? "true" : "false");
+    const check = document.createElement("span");
+    check.className = "wp-menu-check";
+    check.textContent = "\u2713";
+    const text = document.createElement("span");
+    text.className = "wp-menu-label";
+    text.textContent = label;
+    button.appendChild(check);
+    button.appendChild(text);
+    button.addEventListener("click", onSelect);
+    return button;
+  }
+
+  function renderSkipMenu() {
+    skipPrefList.innerHTML = "";
+    skipPrefList.appendChild(
+      toggleItem(
+        t("player.auto_skip", "Auto-skip intro/outro"),
+        autoSkip,
+        () => {
+          autoSkip = !autoSkip;
+          setGlobalPref(PLAYER_PREF.autoSkip, autoSkip ? "1" : "0");
+          renderSkipMenu();
+          updateSkipButton();
+        }
+      )
+    );
+  }
+
+  function intervalKey(item) {
+    return `${item.type}:${item.start}:${item.end}`;
+  }
+
+  function skipInterval(item) {
+    if (!item) return;
+    skippedIntervals.add(intervalKey(item));
+    const duration = Number.isFinite(video.duration) ? video.duration : 0;
+    const target = duration
+      ? Math.min(duration, item.end + 0.01)
+      : item.end;
+    seekTo(target);
+    updateSkipButton();
+  }
+
+  function updateSkipButton() {
+    const current = Number.isFinite(video.currentTime) ? video.currentTime : 0;
+    const item = skipTimes.find(
+      (entry) =>
+        current >= entry.start &&
+        current < entry.end &&
+        !skippedIntervals.has(intervalKey(entry))
+    );
+    if (!item) {
+      activeSkip = null;
+      skipBtn.hidden = true;
+      return;
+    }
+    if (autoSkip) {
+      activeSkip = item;
+      skipInterval(item);
+      return;
+    }
+    activeSkip = item;
+    const label =
+      item.type === "ed"
+        ? t("player.skip_outro", "Skip outro")
+        : item.type === "recap"
+          ? t("player.skip_recap", "Skip recap")
+          : t("player.skip_intro", "Skip intro");
+    skipBtn.textContent = label;
+    skipBtn.hidden = false;
+  }
+
+  async function loadSkipTimes(season, episode, length) {
+    const key = `${season}:${episode}`;
+    if (key === skipLoadedKey) return;
+    const generation = ++skipRequest;
+    skipTimes = [];
+    activeSkip = null;
+    skippedIntervals.clear();
+    skipBtn.hidden = true;
+    if (season === "movie" || !folder) {
+      skipLoadedKey = key;
+      return;
+    }
+    if (!Number.isFinite(length) || length <= 0) {
+      skipLoadedKey = "";
+      return;
+    }
+    skipLoadedKey = key;
+
+    const query = new URLSearchParams({
+      folder,
+      season: String(season),
+      episode: String(episode),
+    });
+    if (pathId) query.set("path_id", pathId);
+    if (langFolder) query.set("lang_folder", langFolder);
+    if (Number.isFinite(length) && length > 0) {
+      query.set("length", String(Math.round(length)));
+    }
+    try {
+      const data = await apiFetch(
+        `/api/library/skip-times?${query.toString()}`
+      );
+      if (generation !== skipRequest) return;
+      skipTimes = Array.isArray(data.results) ? data.results : [];
+    } catch (_) {
+      if (generation !== skipRequest) return;
+      skipTimes = [];
+    }
+    updateSkipButton();
+  }
+
   function chooseSubtitle(value) {
     selectedSubIndex = value == null ? "" : String(value);
     setPref("subs", selectedSubIndex === "" ? "off" : selectedSubIndex);
@@ -525,7 +652,10 @@
     }
     if (streamJob) watchJob(streamJob, payload.token, generation);
     const item = flatEpisodes[currentIndex];
-    if (item) syncUrl(item.season, item.episode);
+    if (item) {
+      loadSkipTimes(item.season, item.episode, payload.duration);
+      syncUrl(item.season, item.episode);
+    }
   }
 
   function prewarmNext() {
@@ -1275,7 +1405,9 @@
   function initPlayer() {
     subsSize = getGlobalPref(PLAYER_PREF.subsSize) || "m";
     subsBg = getGlobalPref(PLAYER_PREF.subsBg) || "solid";
+    autoSkip = getGlobalPref(PLAYER_PREF.autoSkip) === "1";
     applySubsAppearance();
+    renderSkipMenu();
     applyVolume();
     applyRate();
     updatePlayState();
@@ -1300,11 +1432,16 @@
     video.addEventListener("pause", updatePlayState);
     video.addEventListener("ended", updatePlayState);
     video.addEventListener("timeupdate", updateSeek);
+    video.addEventListener("timeupdate", updateSkipButton);
+    video.addEventListener("seeked", updateSkipButton);
     video.addEventListener("durationchange", updateSeek);
     video.addEventListener("progress", updateBuffer);
     video.addEventListener("loadedmetadata", () => {
       applyRate();
       updateSeek();
+      const item = flatEpisodes[currentIndex];
+      if (item) loadSkipTimes(item.season, item.episode, video.duration);
+      updateSkipButton();
     });
     video.addEventListener("ratechange", renderSpeedMenu);
     video.addEventListener("volumechange", () => {
@@ -1366,10 +1503,14 @@
       event.stopPropagation();
       renderSpeedMenu();
       renderAudioMenu();
+      renderSkipMenu();
       toggleMenu(settingsMenu, settingsBtn);
     });
     pipBtn.addEventListener("click", togglePip);
     fullBtn.addEventListener("click", toggleFullscreen);
+    skipBtn.addEventListener("click", () => {
+      if (activeSkip) skipInterval(activeSkip);
+    });
 
     document.addEventListener("fullscreenchange", updateFullscreenState);
     document.addEventListener("webkitfullscreenchange", updateFullscreenState);

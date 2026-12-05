@@ -17,7 +17,7 @@ ANILIST_URL = "https://graphql.anilist.co"
 
 QUERY = """
 query($t: String) { Media(search: $t, type: ANIME) {
-  id title { english romaji }
+  id idMal title { english romaji }
   format status episodes seasonYear averageScore genres description
   coverImage { large } bannerImage
 }}
@@ -43,6 +43,7 @@ def _parse(media):
     cover = (media.get("coverImage") or {}).get("large") or ""
     return {
         "anilist_id": media.get("id"),
+        "mal_id": media.get("idMal"),
         "title_en": title.get("english") or title.get("romaji") or "",
         "title_romaji": title.get("romaji") or "",
         "format": media.get("format") or "",

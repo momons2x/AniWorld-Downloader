@@ -520,6 +520,9 @@ def test_the_watch_page_uses_the_custom_player(client):
     assert b'id="wpSeekInput"' in body
     assert b'id="wpFull"' in body
     assert b'id="wpCc"' in body
+    assert b'id="wpSubsColor"' in body
+    assert b'id="wpSubsPos"' in body
+    assert b'id="wpSubsDelayValue"' in body
     assert b'id="wpSkip"' in body
     assert b'id="wpSkipPrefList"' in body
     assert b'watch-video" controls' not in body

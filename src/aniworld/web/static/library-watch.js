@@ -47,6 +47,12 @@
   const subsList = document.getElementById("wpSubsList");
   const subsSizeEl = document.getElementById("wpSubsSize");
   const subsBgEl = document.getElementById("wpSubsBg");
+  const subsColorEl = document.getElementById("wpSubsColor");
+  const subsPosEl = document.getElementById("wpSubsPos");
+  const subsDelayValue = document.getElementById("wpSubsDelayValue");
+  const subsDelayMinus = document.getElementById("wpSubsDelayMinus");
+  const subsDelayPlus = document.getElementById("wpSubsDelayPlus");
+  const subsDelayReset = document.getElementById("wpSubsDelayReset");
   const speedList = document.getElementById("wpSpeedList");
   const audioSection = document.getElementById("wpAudioSection");
   const audioList = document.getElementById("wpAudioList");
@@ -75,6 +81,12 @@
   let selectedSubIndex = "";
   let subsSize = "m";
   let subsBg = "solid";
+  let subsColor = "white";
+  let subsPos = "standard";
+  let subsDelay = 0;
+  let activeTextTrack = null;
+  let captionCueTimes = new WeakMap();
+  let captionCueMeta = new WeakMap();
   let seeking = false;
   let menuOpen = null;
   let hideTimer = null;
@@ -92,6 +104,8 @@
     rate: "aniworld.player.rate",
     subsSize: "aniworld.player.subsSize",
     subsBg: "aniworld.player.subsBg",
+    subsColor: "aniworld.player.subsColor",
+    subsPos: "aniworld.player.subsPos",
     autoSkip: "aniworld.player.autoSkip",
   };
   const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
@@ -244,14 +258,103 @@
 
   function clearTextTracks() {
     video.querySelectorAll("track[data-watch-track]").forEach((el) => el.remove());
+    activeTextTrack = null;
+  }
+
+  function formatSubsDelay(value) {
+    const rounded = Math.round(value * 10) / 10;
+    if (Math.abs(rounded) < 0.05) return "0.0s";
+    return `${rounded > 0 ? "+" : "-"}${Math.abs(rounded).toFixed(1)}s`;
+  }
+
+  function updateSubsDelayUI() {
+    subsDelayValue.textContent = formatSubsDelay(subsDelay);
+    subsDelayMinus.disabled = subsDelay <= -5;
+    subsDelayPlus.disabled = subsDelay >= 5;
+    subsDelayReset.disabled = subsDelay === 0;
+  }
+
+  /* Native cue rendering already handles positioning and accessibility. Shift
+     the cue times instead of drawing a second caption layer, so the offset
+     also survives fullscreen and picture-in-picture. The default line is
+     lifted clear of the controls; explicit cue positions are left alone. */
+  function applySubsCues() {
+    const track = activeTextTrack;
+    if (!track || !track.cues) return;
+    for (const cue of track.cues) {
+      let original = captionCueTimes.get(cue);
+      if (!original) {
+        original = { start: cue.startTime, end: cue.endTime };
+        captionCueTimes.set(cue, original);
+      }
+      const start = Math.max(0, original.start + subsDelay);
+      const end = Math.max(start + 0.05, original.end + subsDelay);
+      cue.startTime = start;
+      cue.endTime = end;
+
+      let meta = captionCueMeta.get(cue);
+      if (!meta) {
+        meta = { line: cue.line, snapToLines: cue.snapToLines };
+        captionCueMeta.set(cue, meta);
+      }
+      const autoLine =
+        meta.line === "auto" || meta.line == null || meta.line === "";
+      if (subsPos !== "low" && autoLine) {
+        cue.snapToLines = true;
+        cue.line = subsPos === "raised" ? -8 : -6;
+      } else {
+        cue.line = meta.line;
+        cue.snapToLines = meta.snapToLines;
+      }
+    }
+    if (track.mode === "showing") {
+      track.mode = "hidden";
+      track.mode = "showing";
+    }
+  }
+
+  function setSubsDelay(value, options) {
+    const next = Math.max(-5, Math.min(5, Math.round(Number(value) * 10) / 10));
+    subsDelay = Math.abs(next) < 0.05 ? 0 : next;
+    if (!options || options.persist !== false) {
+      setPref("subsDelay", subsDelay === 0 ? "" : subsDelay.toFixed(1));
+    }
+    updateSubsDelayUI();
+    applySubsCues();
+    updateCcButton();
+  }
+
+  function shiftSubsDelay(delta) {
+    setSubsDelay(subsDelay + delta);
   }
 
   function updateCcButton() {
     const on = !!selectedSubIndex;
     ccBtn.classList.toggle("is-active", on);
-    ccBtn.title = on
+    let title = on
       ? t("player.subtitles_on", "Subtitles on")
       : t("player.subtitles", "Subtitles");
+    if (on && subsDelay !== 0) title += ` (${formatSubsDelay(subsDelay)})`;
+    ccBtn.title = title;
+    ccBtn.setAttribute("aria-label", title);
+  }
+
+  function activateSubtitleTrack(element, track) {
+    if (!element.isConnected) return;
+    for (const textTrack of video.textTracks) textTrack.mode = "disabled";
+    activeTextTrack = element.track || null;
+    if (!activeTextTrack) {
+      for (const textTrack of video.textTracks) {
+        if (textTrack.label === track.label) {
+          activeTextTrack = textTrack;
+          break;
+        }
+      }
+    }
+    if (!activeTextTrack) return;
+    activeTextTrack.mode = "showing";
+    applySubsCues();
+    updateCcButton();
   }
 
   function applySubtitleSelection() {
@@ -273,15 +376,16 @@
     element.label = track.label;
     element.srclang = track.language || "und";
     element.src = track.url;
-    element.default = true;
+    element.default = false;
     element.dataset.watchTrack = "1";
-    element.addEventListener("load", () => {
-      for (const textTrack of video.textTracks) textTrack.mode = "showing";
+    element.addEventListener("load", () => activateSubtitleTrack(element, track));
+    element.addEventListener("error", () => {
+      activeTextTrack = null;
+      updateCcButton();
     });
     video.appendChild(element);
-    setTimeout(() => {
-      for (const textTrack of video.textTracks) textTrack.mode = "showing";
-    }, 0);
+    if (element.track) element.track.mode = "showing";
+    setTimeout(() => activateSubtitleTrack(element, track), 0);
     updateCcButton();
   }
 
@@ -511,11 +615,17 @@
     selectedAudio = selected ? selected.ordinal : null;
 
     const prefSubs = getPref("subs");
+    const englishSub = subtitleTracks.find((track) =>
+      /^en/i.test(String(track.language || ""))
+    );
+    const onlySub = subtitleTracks.length === 1 ? subtitleTracks[0] : null;
     const subMatch =
       prefSubs === "off"
         ? null
         : subtitleTracks.find((track) => String(track.index) === prefSubs) ||
           subtitleTracks.find((track) => track.default) ||
+          englishSub ||
+          onlySub ||
           null;
     selectedSubIndex = subMatch ? String(subMatch.index) : "";
 
@@ -1093,7 +1203,10 @@
       button.type = "button";
       button.textContent = option.label;
       if (option.value === current) button.classList.add("is-active");
-      button.addEventListener("click", () => onPick(option.value));
+      button.addEventListener("click", (event) => {
+        event.stopPropagation();
+        onPick(option.value);
+      });
       container.appendChild(button);
     });
   }
@@ -1104,6 +1217,9 @@
     shell.classList.toggle("subs-bg-off", subsBg === "off");
     shell.classList.toggle("subs-bg-dim", subsBg === "dim");
     shell.classList.toggle("subs-bg-solid", subsBg === "solid");
+    shell.classList.toggle("subs-color-yellow", subsColor === "yellow");
+    shell.classList.toggle("subs-color-cyan", subsColor === "cyan");
+    shell.classList.toggle("subs-color-green", subsColor === "green");
     renderSeg(
       subsSizeEl,
       [
@@ -1132,6 +1248,36 @@
         applySubsAppearance();
       }
     );
+    renderSeg(
+      subsColorEl,
+      [
+        { value: "white", label: t("player.color_white", "White") },
+        { value: "yellow", label: t("player.color_yellow", "Yellow") },
+        { value: "cyan", label: t("player.color_cyan", "Cyan") },
+        { value: "green", label: t("player.color_green", "Green") },
+      ],
+      subsColor,
+      (value) => {
+        subsColor = value;
+        setGlobalPref(PLAYER_PREF.subsColor, value);
+        applySubsAppearance();
+      }
+    );
+    renderSeg(
+      subsPosEl,
+      [
+        { value: "low", label: t("player.position_low", "Low") },
+        { value: "standard", label: t("player.position_standard", "Standard") },
+        { value: "raised", label: t("player.position_raised", "Raised") },
+      ],
+      subsPos,
+      (value) => {
+        subsPos = value;
+        setGlobalPref(PLAYER_PREF.subsPos, value);
+        applySubsCues();
+      }
+    );
+    updateSubsDelayUI();
   }
 
   function setRate(rate) {
@@ -1405,6 +1551,12 @@
   function initPlayer() {
     subsSize = getGlobalPref(PLAYER_PREF.subsSize) || "m";
     subsBg = getGlobalPref(PLAYER_PREF.subsBg) || "solid";
+    subsColor = getGlobalPref(PLAYER_PREF.subsColor) || "white";
+    subsPos = getGlobalPref(PLAYER_PREF.subsPos) || "standard";
+    const storedDelay = parseFloat(getPref("subsDelay"));
+    subsDelay = Number.isFinite(storedDelay)
+      ? Math.max(-5, Math.min(5, Math.round(storedDelay * 10) / 10))
+      : 0;
     autoSkip = getGlobalPref(PLAYER_PREF.autoSkip) === "1";
     applySubsAppearance();
     renderSkipMenu();
@@ -1499,6 +1651,9 @@
       renderSubsMenu();
       toggleMenu(subsMenu, ccBtn);
     });
+    subsDelayMinus.addEventListener("click", () => shiftSubsDelay(-0.1));
+    subsDelayPlus.addEventListener("click", () => shiftSubsDelay(0.1));
+    subsDelayReset.addEventListener("click", () => setSubsDelay(0));
     settingsBtn.addEventListener("click", (event) => {
       event.stopPropagation();
       renderSpeedMenu();
@@ -1602,6 +1757,14 @@
         case "c":
         case "C":
           cycleSubtitles();
+          event.preventDefault();
+          break;
+        case "[":
+          shiftSubsDelay(-0.1);
+          event.preventDefault();
+          break;
+        case "]":
+          shiftSubsDelay(0.1);
           event.preventDefault();
           break;
         default:

@@ -90,6 +90,8 @@
   let jassub = null;
   let jassubRequest = 0;
   let jassubModulePromise = null;
+  let jassubActiveTrack = null;
+  let jassubActiveElement = null;
   let seeking = false;
   let menuOpen = null;
   let hideTimer = null;
@@ -263,6 +265,8 @@
     jassubRequest += 1;
     const instance = jassub;
     jassub = null;
+    jassubActiveTrack = null;
+    jassubActiveElement = null;
     if (instance) {
       Promise.resolve(instance.destroy()).catch(() => {});
     }
@@ -284,6 +288,83 @@
     return jassubModulePromise;
   }
 
+  const ASS_TEXT_COLORS = {
+    white: "00FFFFFF",
+    yellow: "0000FFFF",
+    cyan: "00FFFF00",
+    green: "0000FF00",
+  };
+
+  function applyAssTextColor(text) {
+    const color = ASS_TEXT_COLORS[subsColor] || ASS_TEXT_COLORS.white;
+    const slash = String.fromCharCode(92);
+    const regexSlash = slash + slash;
+    const inlinePattern = new RegExp(
+      regexSlash + "(1?c)&H[0-9A-Fa-f]+&",
+      "gi"
+    );
+    const lines = String(text).split(/\r?\n/);
+    let section = "";
+    let styleFormat = null;
+    let styleChanged = false;
+    for (let index = 0; index < lines.length; index += 1) {
+      const trimmed = lines[index].trim();
+      if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
+        section = trimmed.toLowerCase();
+        styleFormat = null;
+        continue;
+      }
+      if (section !== "[v4+ styles]" && section !== "[v4 styles]") continue;
+      if (/^format\s*:/i.test(trimmed)) {
+        styleFormat = trimmed
+          .replace(/^format\s*:/i, "")
+          .split(",")
+          .map((part) => part.trim());
+        continue;
+      }
+      if (!styleFormat || !/^style\s*:/i.test(trimmed)) continue;
+      const colorIndex = styleFormat.indexOf("PrimaryColour");
+      if (colorIndex < 0) continue;
+      const parts = lines[index].split(",");
+      if (colorIndex >= parts.length) continue;
+      parts[colorIndex] = `&H${color}`;
+      lines[index] = parts.join(",");
+      styleChanged = true;
+    }
+    let output = lines.join("\n");
+    if (output.search(inlinePattern) >= 0) {
+      output = output.replace(
+        inlinePattern,
+        (match, prefix) => slash + prefix + "&H" + color + "&"
+      );
+    } else if (!styleChanged) {
+      output = output
+        .split("\n")
+        .map((line) => {
+          if (!/^dialogue\s*:/i.test(line)) return line;
+          const parts = line.split(",");
+          if (parts.length < 10) return line;
+          parts[9] = "{" + slash + "c&H" + color + "&}" + parts[9];
+          return parts.join(",");
+        })
+        .join("\n");
+    }
+    return output;
+  }
+
+  function restartJassub() {
+    if (!jassub || !jassubActiveTrack || !jassubActiveElement) return;
+    const track = jassubActiveTrack;
+    const element = jassubActiveElement;
+    destroyJassub();
+    startJassub(track, element).then((active) => {
+      if (active || !element.isConnected) return;
+      if (String(track.index) === selectedSubIndex) {
+        activateSubtitleTrack(element, track);
+      }
+    });
+  }
+
   async function startJassub(track, element) {
     const request = ++jassubRequest;
     let instance = null;
@@ -292,10 +373,13 @@
       if (request !== jassubRequest || String(track.index) !== selectedSubIndex) {
         return false;
       }
+      const response = await fetch(track.ass_url, { cache: "force-cache" });
+      if (!response.ok) throw new Error(`ASS download failed: ${response.status}`);
+      const subContent = applyAssTextColor(await response.text());
       const base = "/static/vendor/jassub";
       instance = new JASSUB({
         video,
-        subUrl: track.ass_url,
+        subContent,
         workerUrl: `${base}/jassub-worker.bundle.js`,
         wasmUrl: `${base}/wasm/jassub-worker.wasm`,
         wasmWorkerUrl: `${base}/wasm/jassub-worker.js`,
@@ -316,10 +400,16 @@
       for (const textTrack of video.textTracks) textTrack.mode = "disabled";
       activeTextTrack = null;
       if (element.track) element.track.mode = "disabled";
+      jassubActiveTrack = track;
+      jassubActiveElement = element;
       updateCcButton();
       return true;
     } catch (error) {
       if (jassub === instance) jassub = null;
+      if (jassubActiveElement === element) {
+        jassubActiveTrack = null;
+        jassubActiveElement = null;
+      }
       if (instance) Promise.resolve(instance.destroy()).catch(() => {});
       if (request === jassubRequest) removeStrayJassubCanvases();
       console.warn("JASSUB unavailable, using WebVTT fallback", error);
@@ -1350,6 +1440,7 @@
         subsColor = value;
         setGlobalPref(PLAYER_PREF.subsColor, value);
         applySubsAppearance();
+        restartJassub();
       }
     );
     renderSeg(

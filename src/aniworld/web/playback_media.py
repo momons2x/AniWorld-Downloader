@@ -774,7 +774,14 @@ def build_command(
     return command
 
 
-def subtitle_command(input_path, stream_index, output_path, ffmpeg=None):
+def subtitle_command(input_path, stream_index, output_path, ffmpeg=None, fmt="vtt"):
+    fmt = str(fmt or "vtt").strip().lower()
+    if fmt == "ass":
+        codec, container = "ass", "ass"
+    elif fmt == "vtt":
+        codec, container = "webvtt", "webvtt"
+    else:
+        raise ValueError(f"Unsupported subtitle format: {fmt}")
     return [
         ffmpeg or ffmpeg_executable(),
         "-hide_banner",
@@ -786,9 +793,9 @@ def subtitle_command(input_path, stream_index, output_path, ffmpeg=None):
         "-map",
         f"0:{int(stream_index)}",
         "-c:s",
-        "webvtt",
+        codec,
         "-f",
-        "webvtt",
+        container,
         "-y",
         str(output_path),
     ]

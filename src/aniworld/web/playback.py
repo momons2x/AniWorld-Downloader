@@ -1350,8 +1350,11 @@ def _subtitle_lock(target):
         return _subtitle_locks.setdefault(str(target), threading.Lock())
 
 
-def ensure_subtitle(entry, stream_index):
-    """Extract one text subtitle track to a sidecar WebVTT file."""
+def ensure_subtitle(entry, stream_index, fmt="vtt"):
+    """Extract one text subtitle track to a sidecar VTT or ASS file."""
+    fmt = str(fmt or "vtt").strip().lower()
+    if fmt not in ("vtt", "ass"):
+        raise lib.LibraryError("Unsupported subtitle format")
     try:
         stream_index = int(stream_index)
     except (TypeError, ValueError):
@@ -1365,7 +1368,7 @@ def ensure_subtitle(entry, stream_index):
         raise lib.LibraryError("Unknown subtitle track")
     source = Path(entry["source"])
     cache = Path(entry["path"])
-    target = _subtitle_dir(cache) / f"{stream_index}.vtt"
+    target = _subtitle_dir(cache) / f"{stream_index}.{fmt}"
 
     def fresh():
         try:
@@ -1384,11 +1387,11 @@ def ensure_subtitle(entry, stream_index):
         if fresh():
             return target
         target.parent.mkdir(parents=True, exist_ok=True)
-        tmp = target.with_suffix(".tmp.vtt")
+        tmp = target.with_suffix(f".tmp.{fmt}")
         tmp.unlink(missing_ok=True)
         try:
             result = subprocess.run(
-                media.subtitle_command(source, stream_index, tmp),
+                media.subtitle_command(source, stream_index, tmp, fmt=fmt),
                 capture_output=True,
                 text=True,
                 timeout=SUBTITLE_TIMEOUT,

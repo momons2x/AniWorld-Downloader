@@ -761,6 +761,7 @@ def test_play_endpoint_passes_audio_and_force_transcode(client, episode_file, mo
     assert data["subtitle_tracks"][0]["url"].startswith(
         "/api/library/subtitles?token="
     )
+    assert data["subtitle_tracks"][0]["ass_url"].endswith("&format=ass")
 
 
 def test_play_endpoint_rejects_invalid_audio(client, episode_file):
@@ -779,6 +780,10 @@ def test_subtitle_endpoint_validates_token_and_track(client):
     assert client.get(f"/api/library/subtitles?token={token}&track=1").status_code == 400
     assert client.get("/api/library/subtitles?token=nope&track=1").status_code == 400
     assert client.get("/api/library/subtitles").status_code == 400
+    assert (
+        client.get(f"/api/library/subtitles?token={token}&track=1&format=exe").status_code
+        == 400
+    )
 
 
 def test_stream_endpoint_uses_session_mime(client, tmp_path):

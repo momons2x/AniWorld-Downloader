@@ -124,10 +124,21 @@ def library_meta():
     return jsonify(meta)
 
 
-def _subtitle_url(token, track_index):
-    return (
-        f"/api/library/subtitles?token={token}&track={int(track_index)}"
-    )
+def _subtitle_url(token, track_index, fmt="vtt"):
+    url = f"/api/library/subtitles?token={token}&track={int(track_index)}"
+    if fmt != "vtt":
+        url += f"&format={fmt}"
+    return url
+
+
+def _subtitle_payload_tracks(token, entry):
+    tracks = []
+    for track in entry["subtitle_tracks"]:
+        item = {**track, "url": _subtitle_url(token, track["index"])}
+        if str(track.get("codec") or "").lower() in ("ass", "ssa"):
+            item["ass_url"] = _subtitle_url(token, track["index"], "ass")
+        tracks.append(item)
+    return tracks
 
 
 def _playback_payload(token, status):
@@ -143,10 +154,7 @@ def _playback_payload(token, status):
         "mode": entry["mode"],
         "selected_audio": entry["selected_audio"],
         "audio_tracks": entry["audio_tracks"],
-        "subtitle_tracks": [
-            {**track, "url": _subtitle_url(token, track["index"])}
-            for track in entry["subtitle_tracks"]
-        ],
+        "subtitle_tracks": _subtitle_payload_tracks(token, entry),
     }
     return payload
 
@@ -291,15 +299,18 @@ def library_subtitles():
     track = (request.args.get("track") or "").strip()
     if not token or not track:
         return jsonify({"error": "token and track are required"}), 400
+    fmt = (request.args.get("format") or "vtt").strip().lower()
+    if fmt not in ("vtt", "ass"):
+        return jsonify({"error": "Unsupported subtitle format"}), 400
     try:
         entry = playback.session(token)
-        path = playback.ensure_subtitle(entry, track)
+        path = playback.ensure_subtitle(entry, track, fmt=fmt)
     except library.LibraryError as exc:
         return jsonify({"error": str(exc)}), 400
     response = send_file(
         str(path),
         conditional=True,
-        mimetype="text/vtt",
+        mimetype="text/x-ssa" if fmt == "ass" else "text/vtt",
         as_attachment=False,
     )
     response.headers["Cache-Control"] = "public, max-age=3600"

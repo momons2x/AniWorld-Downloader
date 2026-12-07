@@ -87,6 +87,9 @@
   let activeTextTrack = null;
   let captionCueTimes = new WeakMap();
   let captionCueMeta = new WeakMap();
+  let jassub = null;
+  let jassubRequest = 0;
+  let jassubModulePromise = null;
   let seeking = false;
   let menuOpen = null;
   let hideTimer = null;
@@ -256,7 +259,77 @@
     return `/api/library/stream?token=${encodeURIComponent(token)}${query.toString() ? `&${query.toString()}` : ""}`;
   }
 
+  function destroyJassub() {
+    jassubRequest += 1;
+    const instance = jassub;
+    jassub = null;
+    if (instance) {
+      Promise.resolve(instance.destroy()).catch(() => {});
+    }
+  }
+
+  function removeStrayJassubCanvases() {
+    shell.querySelectorAll("canvas.JASSUB").forEach((canvas) => canvas.remove());
+  }
+
+  function loadJassub() {
+    if (!jassubModulePromise) {
+      jassubModulePromise = import("/static/vendor/jassub/jassub.bundle.js")
+        .then((mod) => mod.default || mod)
+        .catch((error) => {
+          jassubModulePromise = null;
+          throw error;
+        });
+    }
+    return jassubModulePromise;
+  }
+
+  async function startJassub(track, element) {
+    const request = ++jassubRequest;
+    let instance = null;
+    try {
+      const JASSUB = await loadJassub();
+      if (request !== jassubRequest || String(track.index) !== selectedSubIndex) {
+        return false;
+      }
+      const base = "/static/vendor/jassub";
+      instance = new JASSUB({
+        video,
+        subUrl: track.ass_url,
+        workerUrl: `${base}/jassub-worker.bundle.js`,
+        wasmUrl: `${base}/wasm/jassub-worker.wasm`,
+        wasmWorkerUrl: `${base}/wasm/jassub-worker.js`,
+        modernWasmUrl: `${base}/wasm/jassub-worker-modern.wasm`,
+        modernWasmWorkerUrl: `${base}/wasm/jassub-worker-modern.js`,
+        availableFonts: { "liberation sans": `${base}/default.woff2` },
+        defaultFont: "liberation sans",
+        queryFonts: false,
+        timeOffset: -subsDelay,
+      });
+      jassub = instance;
+      await instance.ready;
+      if (request !== jassubRequest || String(track.index) !== selectedSubIndex) {
+        if (jassub === instance) jassub = null;
+        Promise.resolve(instance.destroy()).catch(() => {});
+        return false;
+      }
+      for (const textTrack of video.textTracks) textTrack.mode = "disabled";
+      activeTextTrack = null;
+      if (element.track) element.track.mode = "disabled";
+      updateCcButton();
+      return true;
+    } catch (error) {
+      if (jassub === instance) jassub = null;
+      if (instance) Promise.resolve(instance.destroy()).catch(() => {});
+      if (request === jassubRequest) removeStrayJassubCanvases();
+      console.warn("JASSUB unavailable, using WebVTT fallback", error);
+      return false;
+    }
+  }
+
   function clearTextTracks() {
+    destroyJassub();
+    removeStrayJassubCanvases();
     video.querySelectorAll("track[data-watch-track]").forEach((el) => el.remove());
     activeTextTrack = null;
   }
@@ -320,6 +393,7 @@
       setPref("subsDelay", subsDelay === 0 ? "" : subsDelay.toFixed(1));
     }
     updateSubsDelayUI();
+    if (jassub) jassub.timeOffset = -subsDelay;
     applySubsCues();
     updateCcButton();
   }
@@ -371,6 +445,8 @@
       updateCcButton();
       return;
     }
+    const useJassub =
+      /^(ass|ssa)$/i.test(String(track.codec || "")) && !!track.ass_url;
     const element = document.createElement("track");
     element.kind = "subtitles";
     element.label = track.label;
@@ -378,14 +454,27 @@
     element.src = track.url;
     element.default = false;
     element.dataset.watchTrack = "1";
-    element.addEventListener("load", () => activateSubtitleTrack(element, track));
+    element.addEventListener("load", () => {
+      if (useJassub && jassub) return;
+      activateSubtitleTrack(element, track);
+    });
     element.addEventListener("error", () => {
+      if (useJassub && jassub) return;
       activeTextTrack = null;
       updateCcButton();
     });
     video.appendChild(element);
-    if (element.track) element.track.mode = "showing";
-    setTimeout(() => activateSubtitleTrack(element, track), 0);
+    if (useJassub) {
+      startJassub(track, element).then((active) => {
+        if (active || !element.isConnected) return;
+        if (String(track.index) === selectedSubIndex) {
+          activateSubtitleTrack(element, track);
+        }
+      });
+    } else {
+      if (element.track) element.track.mode = "showing";
+      setTimeout(() => activateSubtitleTrack(element, track), 0);
+    }
     updateCcButton();
   }
 

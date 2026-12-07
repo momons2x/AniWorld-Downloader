@@ -260,6 +260,16 @@ def test_choose_plan_remuxes_mp4_with_text_subtitles():
     assert plan.mode == "remux"
 
 
+def test_subtitle_command_uses_requested_format():
+    vtt = media.subtitle_command("in.mkv", 2, "out.vtt", ffmpeg="ffmpeg")
+    assert vtt[vtt.index("-c:s") + 1] == "webvtt"
+    assert vtt[vtt.index("-f") + 1] == "webvtt"
+
+    ass = media.subtitle_command("in.mkv", 2, "out.ass", ffmpeg="ffmpeg", fmt="ass")
+    assert ass[ass.index("-c:s") + 1] == "ass"
+    assert ass[ass.index("-f") + 1] == "ass"
+
+
 def test_build_command_maps_audio_and_skips_subtitles(monkeypatch):
     monkeypatch.setattr(media, "detect_encoder", lambda *a, **k: "libx264")
     info = _info(audios=[_audio(1, 0), _audio(2, 1)])

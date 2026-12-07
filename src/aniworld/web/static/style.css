@@ -3643,6 +3643,13 @@ body.player-fullscreen { overflow: hidden; }
 .watch-player.subs-color-cyan .watch-video::cue { color: var(--player-cue-text-cyan); }
 .watch-player.subs-color-green .watch-video::cue { color: var(--player-cue-text-green); }
 
+/* JASSUB renders ASS/SSA tracks on its own canvas; keep it under the controls
+   and let clicks reach the video. */
+.watch-player canvas.JASSUB {
+  z-index: 2;
+  pointer-events: none;
+}
+
 @media (max-width: 560px) {
   .wp-controls { padding: 24px 8px 8px; }
   .wp-time { display: none; }

@@ -1,75 +1,160 @@
-# AniWorld Downloader v5
+# AniWorld Downloader — Local Library & Player Fork
 
 ![AniWorld Downloader banner](https://github.com/momons2x/AniWorld-Downloader/blob/models/.github/assets/aniworld-banner.png?raw=true)
 
-![GitHub Release](https://img.shields.io/github/v/release/phoenixthrush/AniWorld-Downloader)
-[![PyPI Downloads](https://static.pepy.tech/badge/aniworld)](https://pepy.tech/projects/aniworld)
-![GitHub License](https://img.shields.io/github/license/phoenixthrush/AniWorld-Downloader)
-![Docker Image Size](https://ghcr-badge.egpl.dev/phoenixthrush/aniworld-downloader/size)](https://github.com/phoenixthrush/AniWorld-Downloader/pkgs/container/aniworld-downloader)
+![GitHub Release](https://img.shields.io/github/v/release/momons2x/AniWorld-Downloader)
+![GitHub License](https://img.shields.io/github/license/momons2x/AniWorld-Downloader)
 ![GitHub Issues or Pull Requests](https://img.shields.io/github/issues/momons2x/AniWorld-Downloader)
-[![Discord](https://img.shields.io/badge/Discord-Join%20Server-5865F2?logo=discord&logoColor=white)](https://discord.gg/BfDvrKd8V5)
-[![GitHub Sponsors](https://img.shields.io/badge/♥%20Sponsor-Visit-red)](https://github.com/sponsors/phoenixthrush)
 ![GitHub Repo stars](https://img.shields.io/github/stars/momons2x/AniWorld-Downloader)
 ![GitHub forks](https://img.shields.io/github/forks/momons2x/AniWorld-Downloader)
 
-Find, download, and watch anime, movies, and series. AniWorld Downloader brings supported sites together in a browser-based Web UI, with an interactive terminal menu and a CLI for scripts and automation.
+This is an unofficial fork of AniWorld Downloader focused on the **local media library and built-in watch player**. It keeps the upstream downloader, provider support, terminal menu, CLI, Web UI, API, and integrations, then adds a self-contained way to browse and watch what you already downloaded.
 
-It runs on **Windows, macOS, and Linux**, with **Docker** and standalone builds available too. Free and open source, with no ads, tracking, or paid-only features.
+Use the library page to browse titles and episodes, then watch them in the browser with resume support, fullscreen, picture-in-picture, AniSkip, audio/subtitle menus, and styled ASS/SSA subtitles. A native Windows desktop build wraps the same UI in a WebView2 window.
 
-[Getting started](#quick-start) · [Supported sites](#supported-sites) · [Docker](#docker) · [Documentation](https://www.phoenixthrush.com/AniWorld-Downloader-Docs/) · [Python examples](examples)
+[Quick start](#quick-start) · [Local library](#local-library-and-watch-player) · [Subtitles](#subtitles) · [Desktop app](#desktop-app) · [Supported sites](#supported-sites) · [Docker](#docker) · [Development](#development)
 
 ![Interactive terminal menu](https://github.com/momons2x/AniWorld-Downloader/blob/models/.github/assets/demo.png?raw=true)
 
 https://github.com/user-attachments/assets/d65c4a5c-827a-45d7-a904-78977fd9aef4
 
+## What This Fork Adds
+
+| Area | Fork behavior |
+| --- | --- |
+| Local library | Browse downloaded titles, seasons, and episodes without leaving the Web UI. Hide or delete entries from the library. |
+| Watch player | Resume progress, seek, adjust volume and speed, use fullscreen or PiP, and auto-play the next episode. |
+| AniSkip | Skip intro and outro segments when skip data is available. |
+| Subtitles | Native WebVTT captions plus ASS/SSA rendering through JASSUB, with automatic WebVTT fallback. |
+| Subtitle controls | Delay adjustment, text color, size, background, and position. ASS files keep their authored size, background, and position. |
+| Desktop app | A Windows WebView2 build with native fullscreen support, built from `desktop_app.py` with Nuitka. |
+| Library playback | Browser-compatible direct play, remux, or transcode, with progress reporting and cancellation while a video is being prepared. |
+
+The downloader itself still uses external players such as mpv, IINA, and Syncplay where configured. The library watch page is separate and uses FFmpeg for browser playback.
+
 ## Quick Start
 
-With **Python 3.11 or newer** installed:
+### Windows desktop build
 
-```bash
-python -m pip install -U aniworld
-aniworld -w
+If you have a prebuilt release from this fork, run `AniWorld Desktop.exe`. It opens the Web UI in a native WebView2 window without a console. Windows 10/11 with the WebView2 runtime is required.
+
+To use the desktop window from a source checkout, install the desktop extra and pass `-wD` / `--desktop`:
+
+```bat
+.venv\Scripts\python -m pip install -e ".[desktop]"
+.venv\Scripts\aniworld.exe -wD
 ```
-
-Open [localhost:8080](http://localhost:8080) to use the Web UI. To start the interactive terminal menu instead:
-
-```bash
-aniworld
-```
-
-To install the latest development version from the `models` branch:
-
-```bash
-pip install --upgrade git+https://github.com/momons2x/AniWorld-Downloader.git@models
-```
-
-Video downloads need **FFmpeg**. Watching uses **mpv**, or **IINA** on macOS. Synchronized playback requires **Syncplay and mpv**. The app can offer portable FFmpeg, mpv, and Syncplay installation on Windows, and player installation through supported package managers on macOS/Linux. Install FFmpeg yourself on macOS/Linux; unattended deployments should provide the required tools in advance.
-
-Prefer another installation method? Use [Docker](#docker) or download a standalone build from [GitHub Releases](https://github.com/phoenixthrush/AniWorld-Downloader/releases). See the [documentation](https://www.phoenixthrush.com/AniWorld-Downloader-Docs/) for platform-specific setup and troubleshooting.
 
 ### Run from a checkout (Windows)
 
-If you cloned this repository, two scripts do the setup and the launch:
+Clone this fork, then use the two helper scripts:
 
 | Script | What it does |
 | --- | --- |
-| `install.bat` | Creates `.venv` and installs the package with its extras. Run once. |
+| `install.bat` | Creates `.venv` and installs the package with the Web UI and test extras. Run once. |
 | `start.bat` | Starts the Web UI and opens your browser at [localhost:8080](http://localhost:8080). Close the window to stop it. |
 
-Double-click `install.bat`, then double-click `start.bat`. Both keep their window open on failure so you can read the error.
+Double-click `install.bat`, then double-click `start.bat`. Both keep their window open on failure so you can read the error. To enable the native desktop window, also run:
 
-`start.bat` forwards extra arguments, so `start.bat --web-port 8081` or `start.bat --no-browser` work as-is. Without the scripts the equivalent is:
+```bat
+.venv\Scripts\python -m pip install -e ".[desktop]"
+```
 
-```bash
+Without the scripts, the equivalent setup is:
+
+```bat
 python -m venv .venv
-.venv\Scripts\python -m pip install -e ".[all,test]"
+.venv\Scripts\python -m pip install -e ".[all,test,desktop]"
 .venv\Scripts\aniworld.exe --web-ui
 ```
 
-## Features
+`start.bat` forwards extra arguments, so `start.bat --web-port 8081` or `start.bat --no-browser` work as-is.
+
+### Install from this fork
+
+To install the current development version directly from the fork:
+
+```bash
+python -m pip install -U "git+https://github.com/momons2x/AniWorld-Downloader.git@models"
+```
+
+The `aniworld` package published on PyPI is the upstream project. It does **not** include the local library or watch-player changes in this fork.
+
+Video downloads need **FFmpeg**. External-player playback needs **mpv**, or **IINA** on macOS. Synchronized playback requires **Syncplay and mpv**. The app can offer portable FFmpeg, mpv, and Syncplay installation on Windows, and player installation through supported package managers on macOS/Linux. Install FFmpeg yourself on macOS/Linux; unattended deployments should provide the required tools in advance.
+
+## Local Library and Watch Player
+
+The local library is enabled by default (`ANIWORLD_ENABLE_LIBRARY=1`). It reads the download folder or folders configured for the app. The setting is also available in **Settings → Library and Auto-Sync**.
+
+Open **Library** in the Web UI and select a title to see its seasons and episodes. Selecting an episode opens the watch page. From there you can:
+
+- Resume from the saved position or start from the beginning.
+- Play all episodes and automatically continue to the next one.
+- Skip intro/outro when AniSkip data is available.
+- Switch audio tracks and subtitle tracks.
+- Adjust subtitle delay, color, and native-caption size, background, and position.
+- Use browser picture-in-picture.
+- Use native desktop fullscreen when running inside the desktop app.
+
+### Playback preparation
+
+Local files are checked with FFprobe before playback. The player then chooses the least expensive path:
+
+- **Direct** when the browser can play the file as-is.
+- **Remux** when the video codec is browser-compatible but the container needs rewriting.
+- **Transcode** to H.264/AAC when the source is not browser-compatible.
+
+The stream is served as fragmented MP4 while FFmpeg writes it. The watch page shows preparation progress and offers **Cancel preparation**. Hardware encoding is preferred when available, with a CPU fallback. When a job is still running, the stream endpoint follows the growing file so playback can start before the whole transcode finishes.
+
+### Keyboard shortcuts
+
+| Key | Action |
+| --- | --- |
+| `Space` / `K` | Play or pause |
+| `←` / `→` | Seek 5 seconds |
+| `J` / `L` | Seek 10 seconds |
+| `↑` / `↓` | Volume up or down |
+| `M` | Mute |
+| `F` | Toggle fullscreen |
+| `C` | Cycle subtitle tracks |
+| `[` / `]` | Subtitle delay earlier or later |
+| `Esc` | Close menus or exit native fullscreen |
+
+### Subtitles
+
+Text subtitle tracks are extracted to WebVTT on demand. SRT and VTT tracks use the browser's native caption rendering, so they keep standard cue positioning and participate in picture-in-picture.
+
+ASS and SSA tracks are rendered by JASSUB on an overlay canvas, preserving their original fonts and positioning. The Text color setting overrides the ASS primary text color; other ASS styling stays authored by the subtitle file. If JASSUB fails to load, the player falls back to the extracted WebVTT track.
+
+The subtitle menu provides:
+
+- **Track selection**, including Off.
+- **Delay** from -5.0s to +5.0s in 0.1s steps, with Reset.
+- **Text color** for native captions and ASS primary text color.
+- **Size, background, and position** for SRT/VTT cues.
+
+ASS subtitles intentionally keep the size, background, and position authored in the subtitle file. The position control does not move ASS captions. JASSUB captions are also not rendered in picture-in-picture; PiP works for the video itself.
+
+## Desktop App
+
+The programmatic desktop entry point is `desktop_app.py`. It starts the Web UI and opens it in a native window without a console.
+
+To build the standalone Windows executable with Nuitka:
+
+```bat
+.venv\Scripts\python -m nuitka --mode=app --low-memory --output-dir=build\desktop desktop_app.py
+```
+
+The onefile build can take a long time because it compiles the Python application and packages its runtime dependencies. Do not interrupt the compiler once it starts. The resulting executable is produced inside the output directory as `AniWorldDesktop.exe`.
+
+The current Windows build is a onefile executable and does not include an auto-updater. Keep the previous executable as a rollback if you replace it.
+
+## Downloader Features
+
+The upstream downloader features remain available:
 
 - Download individual episodes, whole seasons or series, and movies.
-- Search supported sites, track your download queue, and browse your library in the Web UI.
+- Search supported sites, track your download queue, and browse results in the Web UI.
 - Choose available audio and subtitle languages, with fallback to other stream hosters.
 - Customize supported naming templates and output formats, including MKV/MP4 for video; naming support varies by backend.
 - Watch through external players, with AniSkip and Anime4K support where applicable.
@@ -122,6 +207,8 @@ aniworld --examples
 aniworld --version
 ```
 
+When working from this checkout, use `.venv\Scripts\aniworld.exe` on Windows to ensure you are running the fork rather than an upstream installation.
+
 ## Docker
 
 Save [`docker-compose.yaml`](docker-compose.yaml) in a folder on your machine. From that folder, create the download directory and start the app:
@@ -165,11 +252,9 @@ python -m pip install "aniworld[discord]"
 python -m pip install "aniworld[desktop]"
 ```
 
-Use `"aniworld[all]"` to install the first three extras. Docker builds include them; the standalone build workflow includes the EPUB extra, plus the desktop extra on Windows.
+Use `"aniworld[all]"` to install the first three extras. Docker builds include them; the standalone build workflow includes the EPUB extra, plus the desktop extra on Windows. The desktop extra is separate from `all`; add it explicitly when running the native window from a source checkout.
 
-The `desktop` extra adds the `-wD` / `--desktop` flag, which serves the Web UI in a native window instead of a browser tab (Windows only for now, using the WebView2 runtime). `--web-ui` is unchanged for LAN and remote use.
-
-**Standalone builds:** the release ships two Windows executables. `AniWorldDownloader.exe` is the command-line downloader (it opens a terminal window); `AniWorld Desktop.exe` opens the Web UI in a native WebView2 window with no console. Both are built with Nuitka — the CLI from `src/aniworld/__main__.py` and the windowed app from `desktop_app.py`. From a source checkout the window is still available with `--desktop` / `-wD`.
+**Desktop:** the `desktop` extra adds the `-wD` / `--desktop` flag, which serves the Web UI in a native window instead of a browser tab. This is currently Windows-only and uses the WebView2 runtime. `--web-ui` is unchanged for LAN and remote use.
 
 **API:** search, manage the queue, and access library and settings operations through JSON endpoints. Create a key in **Settings → API Keys**, then send it with your requests:
 
@@ -183,6 +268,35 @@ Keys have read, read-and-download, or full-access permissions. They cannot manag
 
 **Python:** all public site models are available from `aniworld` or `aniworld.models`. Site search lives in `aniworld.web.sitesearch`. The [`examples/`](examples) directory demonstrates models, metadata, and downloads.
 
+## Development
+
+See [`DEV_NOTES.md`](DEV_NOTES.md) for a compact map of the codebase, including the library playback pipeline, queue, providers, and Web UI structure.
+
+From a source checkout:
+
+```bash
+python -m pip install -e ".[all,test,desktop]"
+pytest
+```
+
+On Windows:
+
+```bat
+.venv\Scripts\ruff.exe check src/aniworld/ tests/
+.venv\Scripts\python.exe -m pytest
+node --check src/aniworld/web/static/library-watch.js
+```
+
+Automated tests run offline. CI also runs Ruff checks. Development notes are kept locally and are not part of the repository.
+
+## Known Limitations
+
+- ASS subtitles keep their authored size, background, and position. The appearance controls for those properties apply only to SRT/VTT captions.
+- JASSUB captions do not render inside picture-in-picture.
+- The standalone desktop build is Windows-only and relatively large.
+- There is no desktop auto-updater yet.
+- The Docker Compose file uses the upstream image unless you point it at a fork build.
+
 ## Contributing
 
 Bug reports, fixes, provider updates, and documentation improvements are welcome. Please check existing [issues](https://github.com/momons2x/AniWorld-Downloader/issues) first. For a bug report, include your operating system, installation method, app and Python versions, the command or steps you used, and relevant logs.
@@ -192,11 +306,11 @@ To work on the current development branch:
 ```bash
 git clone --branch models https://github.com/momons2x/AniWorld-Downloader.git
 cd AniWorld-Downloader
-python -m pip install -e ".[all,test]"
+python -m pip install -e ".[all,test,desktop]"
 pytest
 ```
 
-Automated tests run offline. See the [testing guide](https://www.phoenixthrush.com/AniWorld-Downloader-Docs/contributing) for automated tests and live provider checks. CI also runs Ruff checks. Keep pull requests focused and explain what changed and how you tested it.
+Automated tests run offline. See the [testing guide](https://www.phoenixthrush.com/AniWorld-Downloader-Docs/contributing) for automated tests and live provider checks. Keep pull requests focused and explain what changed and how you tested it.
 
 ### Contributors
 
@@ -208,7 +322,9 @@ Thank you to everyone who reports issues, shares ideas, and contributes code.
 
 ### Credits
 
-AniWorld Downloader uses [mpv](https://github.com/mpv-player/mpv), [IINA](https://github.com/iina/iina), [Syncplay](https://github.com/Syncplay/syncplay), [Anime4K](https://github.com/bloc97/Anime4K), [AniSkip](https://api.aniskip.com/api-docs), [flag-icons](https://github.com/lipis/flag-icons), [new-domain-check](https://github.com/Yezun-hikari/new-domain-check), and [fake-useragent](https://github.com/fake-useragent/fake-useragent).
+AniWorld Downloader uses [mpv](https://github.com/mpv-player/mpv), [IINA](https://github.com/iina/iina), [Syncplay](https://github.com/Syncplay/syncplay), [Anime4K](https://github.com/bloc97/Anime4K), [AniSkip](https://api.aniskip.com/api-docs), [JASSUB](https://github.com/ThaUnknown/jassub), [esbuild](https://esbuild.github.io/), [flag-icons](https://github.com/lipis/flag-icons), [new-domain-check](https://github.com/Yezun-hikari/new-domain-check), and [fake-useragent](https://github.com/fake-useragent/fake-useragent).
+
+JASSUB is bundled with its worker, WASM, font, license, and third-party notices under `src/aniworld/web/static/vendor/jassub/`.
 
 ### Other Cool Projects
 
@@ -220,9 +336,9 @@ AniWorld Downloader uses [mpv](https://github.com/mpv-player/mpv), [IINA](https:
 
 ## Support and Community
 
-For help, check the [documentation](https://www.phoenixthrush.com/AniWorld-Downloader-Docs/), open a [GitHub issue](https://github.com/momons2x/AniWorld-Downloader/issues), or join us on [Discord](https://discord.gg/BfDvrKd8V5). You can also reach me at [contact@phoenixthrush.com](mailto:contact@phoenixthrush.com).
+For help, check the [documentation](https://www.phoenixthrush.com/AniWorld-Downloader-Docs/), open a [GitHub issue](https://github.com/momons2x/AniWorld-Downloader/issues), or join the upstream [Discord](https://discord.gg/BfDvrKd8V5). You can also reach the upstream maintainer at [contact@phoenixthrush.com](mailto:contact@phoenixthrush.com).
 
-If the project has been useful, a star, a contribution, or a [donation](https://github.com/sponsors/phoenixthrush) is always appreciated. Thanks for being part of it. <3
+If the project has been useful, a star, a contribution, or a [donation](https://github.com/sponsors/phoenixthrush) is always appreciated. Thanks for being part of it.
 
 ## Legal Disclaimer
 
@@ -238,7 +354,7 @@ Questions about content hosted by another service should be directed to that ser
  <picture>
    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=momons2x/AniWorld-Downloader&type=date&theme=dark&legend=top-left&sealed_token=2w3mvLwCvYdC3Bq9vEfw-I3us7ocvtgOppVR5_etK2ZoymoZesVxuElMPDB0v_x46GEhBSkjWsN6bgleOwD5k0xC-LI-o4eh1Cq4iJAIRP-GBwweIiP7UqcOt7Vn9BjC_-Wv0iuJbxmfs8Xn2QAiwgq0TuOu5LLJkkbTleDugs-IwWF7ZYz5hvUPkc6-" />
    <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=momons2x/AniWorld-Downloader&type=date&legend=top-left&sealed_token=2w3mvLwCvYdC3Bq9vEfw-I3us7ocvtgOppVR5_etK2ZoymoZesVxuElMPDB0v_x46GEhBSkjWsN6bgleOwD5k0xC-LI-o4eh1Cq4iJAIRP-GBwweIiP7UqcOt7Vn9BjC_-Wv0iuJbxmfs8Xn2QAiwgq0TuOu5LLJkkbTleDugs-IwWF7ZYz5hvUPkc6-" />
-   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=momons2x/AniWorld-Downloader&type=date&legend=top-left&sealed_token=2w3mvLwCvYdC3Bq9vEfw-I3us7ocvtgOppVR5_etK2ZoymoZesVxuElMPDB0v_x46GEhBSkjWsN6bgleOwD5k0xC-LI-o4eh1Cq4iJAIRP-GBwweIiP7UqcOt7Vn9BjC_-Wv0iuJbxmfs8Xn2QAiwgq0TuOu5LLJkkbTleDugs-IwWF7ZYz5hvUPkc6-" />
+    <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=momons2x/AniWorld-Downloader&type=date&legend=top-left&sealed_token=2w3mvLwCvYdC3Bq9vEfw-I3us7ocvtgOppVR5_etK2ZoymoZesVxuElMPDB0v_x46GEhBSkjWsN6bgleOwD5k0xC-LI-o4eh1Cq4iJAIRP-GBwweIiP7UqcOt7Vn9BjC_-Wv0iuJbxmfs8Xn2QAiwgq0TuOu5LLJkkbTleDugs-IwWF7ZYz5hvUPkc6-" />
  </picture>
 </a>
 

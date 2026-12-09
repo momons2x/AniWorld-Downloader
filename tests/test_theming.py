@@ -231,7 +231,7 @@ def test_the_shipped_themes_do_not_recommend_a_dead_host():
 
 
 def test_the_readme_does_not_recommend_a_dead_host():
-    readme = (REPO / "README.md").read_text()
+    readme = (REPO / "README.md").read_text(encoding="utf-8")
     theming_section = readme[
         readme.index("## Configuration and Integrations") : readme.index(
             "## Contributing"

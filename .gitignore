@@ -230,3 +230,6 @@ library/
 *.temp_video.mkv
 *.temp_full.mkv
 *.hlswork*
+
+# Browser test artifacts
+/test-results/

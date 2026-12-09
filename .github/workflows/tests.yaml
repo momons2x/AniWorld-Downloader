@@ -46,6 +46,40 @@ jobs:
         run: python .github/scripts/test_summary.py results.xml >> "$GITHUB_STEP_SUMMARY"
         shell: bash
 
+  e2e:
+    name: Browser E2E
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+          cache: 'pip'
+
+      - name: Install
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          python -m pip install --upgrade pip
+          pip install -e ".[epub,test]"
+
+      - name: Install Chromium
+        run: python -m patchright install --with-deps chromium
+
+      - name: Run browser tests
+        run: python -m pytest e2e -q --junitxml=e2e-results.xml
+
+      - name: Upload failure artifacts
+        if: failure()
+        uses: actions/upload-artifact@v5
+        with:
+          name: e2e-failure-artifacts
+          path: |
+            e2e-results.xml
+            test-results/
+          if-no-files-found: ignore
+
   lint:
     name: Lint
     runs-on: ubuntu-latest

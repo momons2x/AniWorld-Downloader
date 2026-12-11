@@ -7,9 +7,10 @@ a single title walks that one folder. Nothing ever scans the whole tree.
 
 import re
 import shutil
+import uuid
 
 from ..logger import get_logger
-from . import db, paths
+from . import anilist, db, library_groups, paths
 from .media import EPISODE_RE
 
 logger = get_logger(__name__)
@@ -145,87 +146,133 @@ def classify_title(target):
     return has_series, has_movies
 
 
-def read_title(folder, custom_path_id=None, lang_folder=None):
-    """Seasons and episode files of one title. Only this folder is walked.
+def _resolve_targets(base, folder, folders=None):
+    names = []
+    for name in [folder, *(folders or [])]:
+        if name and name not in names:
+            names.append(name)
+    targets = []
+    for name in names:
+        target = _safe_child(base, name)
+        if target is not None and target.is_dir():
+            targets.append((name, target))
+    if not targets:
+        raise LibraryError("Title not found")
+    return targets
 
-    Files without a SxxExx marker are not skipped outright: if they are a
-    video file they are almost always a movie rather than a missing episode,
-    so they are grouped under a synthetic "movie" season instead of vanishing
-    from the listing.
+
+def _better_episode(current, candidate):
+    if current is None:
+        return True
+    return (candidate["size"], candidate["mtime"]) > (
+        current["size"],
+        current["mtime"],
+    )
+
+
+def read_title(folder, custom_path_id=None, lang_folder=None, folders=None):
+    """Seasons and episode files of one logical title.
+
+    A logical title can span several folders after a merge. Every member is
+    walked, duplicate episode numbers keep the largest (then newest) file and
+    each row carries the folder that owns it, so playback resolves the right
+    source without moving anything on disk.
     """
     base = _resolve_base(custom_path_id, lang_folder)
-    target = _safe_child(base, folder)
-    if target is None or not target.is_dir():
-        raise LibraryError("Title not found")
+    targets = _resolve_targets(base, folder, folders)
+    names = [name for name, _target in targets]
 
     seasons = {}
-    total_size = 0
-    total_episodes = 0
+    for name, target in targets:
+        for file in target.rglob("*"):
+            if not file.is_file() or ".temp_" in file.name:
+                continue
+            match = EPISODE_RE.search(file.name)
+            if not match:
+                continue
 
-    for file in target.rglob("*"):
-        if not file.is_file() or ".temp_" in file.name:
-            continue
-        match = EPISODE_RE.search(file.name)
-        if not match:
-            continue
-
-        season = str(int(match.group(1)))
-        episode = int(match.group(2))
-        try:
-            size = file.stat().st_size
-        except OSError:
-            size = 0
-        is_video = file.suffix.lower() in VIDEO_EXTENSIONS
-
-        entries = seasons.setdefault(season, [])
-        if any(e["episode"] == episode and e["file"] == file.name for e in entries):
-            continue
-        entries.append(
-            {
+            season = str(int(match.group(1)))
+            episode = int(match.group(2))
+            try:
+                stat = file.stat()
+            except OSError:
+                stat = None
+            entry = {
                 "episode": episode,
                 "file": file.name,
-                "size": size,
-                "is_video": is_video,
+                "folder": name,
+                "size": stat.st_size if stat else 0,
+                "mtime": stat.st_mtime if stat else 0,
+                "is_video": file.suffix.lower() in VIDEO_EXTENSIONS,
             }
-        )
-        total_size += size
-        if is_video:
-            total_episodes += 1
+            entries = seasons.setdefault(season, {})
+            if _better_episode(entries.get(episode), entry):
+                entries[episode] = entry
 
-    for entries in seasons.values():
-        entries.sort(key=lambda e: e["episode"])
-
-    movie_files = _movie_files(target)
-    if movie_files:
-        entries = []
-        for index, file in enumerate(movie_files):
+    movie_candidates = {}
+    for name, target in targets:
+        for file in _movie_files(target):
             try:
-                size = file.stat().st_size
+                stat = file.stat()
             except OSError:
-                size = 0
-            entries.append(
-                {
-                    "episode": index + 1,
-                    "file": file.name,
-                    "size": size,
-                    "is_video": True,
-                }
-            )
-            total_size += size
-            total_episodes += 1
-        seasons["movie"] = entries
+                stat = None
+            entry = {
+                "episode": 0,
+                "file": file.name,
+                "folder": name,
+                "size": stat.st_size if stat else 0,
+                "mtime": stat.st_mtime if stat else 0,
+                "is_video": True,
+            }
+            key = file.name.casefold()
+            if _better_episode(movie_candidates.get(key), entry):
+                movie_candidates[key] = entry
+
+    ordered_seasons = {}
+    for season, entries in seasons.items():
+        ordered = sorted(entries.values(), key=lambda e: e["episode"])
+        for entry in ordered:
+            entry.pop("mtime", None)
+        ordered_seasons[season] = ordered
+    seasons = ordered_seasons
+
+    if movie_candidates:
+        movies = sorted(
+            movie_candidates.values(),
+            key=lambda e: (e["file"].casefold(), e["folder"].casefold()),
+        )
+        for index, entry in enumerate(movies, 1):
+            entry["episode"] = index
+            entry.pop("mtime", None)
+        seasons["movie"] = movies
+
+    total_size = 0
+    total_episodes = 0
+    for entries in seasons.values():
+        for entry in entries:
+            total_size += entry["size"]
+            if entry["is_video"]:
+                total_episodes += 1
 
     return {
         "folder": folder,
-        "hidden": db.is_library_hidden(folder),
-        "positions": db.get_playback_positions(folder),
+        "folders": names,
+        "hidden": all(db.is_library_hidden(name) for name in names),
+        "positions": db.get_playback_positions_for_folders(names),
         "seasons": seasons,
         "total_episodes": total_episodes,
         "total_size": total_size,
     }
 
 
-def find_video(folder, season, episode, custom_path_id=None, lang_folder=None):
+def find_video(
+    folder,
+    season,
+    episode,
+    custom_path_id=None,
+    lang_folder=None,
+    file_name=None,
+):
     """Resolve one video file inside a title, for playback.
 
     Mirrors the layout read_title() exposes: numbered seasons use the
@@ -236,6 +283,12 @@ def find_video(folder, season, episode, custom_path_id=None, lang_folder=None):
     target = _safe_child(base, folder)
     if target is None or not target.is_dir():
         raise LibraryError("Title not found")
+
+    if file_name:
+        candidate = _named_video(target, file_name, season, episode)
+        if candidate is None:
+            raise LibraryError("Video not found")
+        return candidate, candidate.suffix.lower()
 
     if str(season) == "movie":
         movie_files = _movie_files(target)
@@ -250,7 +303,11 @@ def find_video(folder, season, episode, custom_path_id=None, lang_folder=None):
         if not file.is_file() or ".temp_" in file.name:
             continue
         match = EPISODE_RE.search(file.name)
-        if match and int(match.group(1)) == wanted_season and int(match.group(2)) == wanted:
+        if (
+            match
+            and int(match.group(1)) == wanted_season
+            and int(match.group(2)) == wanted
+        ):
             return file, file.suffix.lower()
 
     raise LibraryError("Video not found")
@@ -269,7 +326,41 @@ def _safe_child(base, folder):
     return child
 
 
-def delete(folder, season=None, episode=None, custom_path_id=None, lang_folder=None):
+def _named_video(target, file_name, season=None, episode=None):
+    """Find one exact video filename anywhere inside a title folder."""
+    name = str(file_name or "")
+    if _safe_child(target, name) is None:
+        return None
+    fallback = None
+    for candidate in target.rglob("*"):
+        if (
+            not candidate.is_file()
+            or candidate.name != name
+            or candidate.suffix.lower() not in VIDEO_EXTENSIONS
+        ):
+            continue
+        if str(season) == "movie":
+            return candidate
+        match = EPISODE_RE.search(candidate.name)
+        if (
+            match
+            and str(int(match.group(1))) == str(int(season))
+            and (episode is None or int(match.group(2)) == int(episode))
+        ):
+            return candidate
+        if fallback is None:
+            fallback = candidate
+    return fallback
+
+
+def delete(
+    folder,
+    season=None,
+    episode=None,
+    custom_path_id=None,
+    lang_folder=None,
+    file_name=None,
+):
     """Delete a whole title, one season, a single episode, or one movie file."""
     base = _resolve_base(custom_path_id, lang_folder)
     target = _safe_child(base, folder)
@@ -282,6 +373,18 @@ def delete(folder, season=None, episode=None, custom_path_id=None, lang_folder=N
         shutil.rmtree(target, ignore_errors=True)
         db.delete_library_meta(folder)
         db.delete_playback_positions(folder)
+        db.delete_library_group_override(folder, custom_path_id, lang_folder)
+        return 1
+
+    if file_name:
+        candidate = _named_video(target, file_name, season, episode)
+        if candidate is None:
+            raise LibraryError("Nothing found to delete")
+        try:
+            candidate.unlink()
+        except OSError as exc:
+            raise LibraryError("Could not delete file") from exc
+        _prune_empty(target)
         return 1
 
     if str(season) == "movie":
@@ -350,42 +453,216 @@ def set_hidden(folder, hidden, custom_path_id=None, lang_folder=None):
     return hidden
 
 
-def list_titles_with_meta(custom_path_id=None, lang_folder=None, include_hidden=False):
-    """Titles plus which of "series"/"movies" each one belongs to.
-
-    A title can be both (e.g. a series with a bonus film in the same
-    folder), so this is a list of categories per title, not a single value.
-    """
+def _build_library_groups(
+    custom_path_id=None,
+    lang_folder=None,
+    include_hidden=False,
+    classify=True,
+):
     base = _resolve_base(custom_path_id, lang_folder)
     titles = list_titles(custom_path_id, lang_folder)
     hidden_names = db.get_library_hidden()
 
-    result = []
+    records = []
+    meta_by_folder = {}
+    categories_by_folder = {}
     for folder in titles:
-        hidden = folder in hidden_names
+        cached = db.get_library_meta(folder) or {}
+        meta_by_folder[folder] = cached
+        if classify:
+            target = _safe_child(base, folder)
+            has_series, has_movies = classify_title(target) if target else (True, False)
+            categories = [
+                c
+                for c, flag in (("series", has_series), ("movies", has_movies))
+                if flag
+            ]
+            categories_by_folder[folder] = categories or ["series"]
+        else:
+            categories_by_folder[folder] = ["series"]
+        records.append(
+            library_groups.make_record(
+                folder,
+                cached,
+                anilist.clean_search_title(folder),
+            )
+        )
+
+    overrides = db.get_library_group_overrides(custom_path_id, lang_folder)
+    scope = f"{int(custom_path_id or 0)}|{lang_folder or ''}"
+    groups = library_groups.build_groups(records, overrides, scope=scope)
+
+    result = []
+    for group in groups:
+        members = group["folders"]
+        hidden = all(folder in hidden_names for folder in members)
         if hidden and not include_hidden:
             continue
-        target = _safe_child(base, folder)
-        has_series, has_movies = classify_title(target) if target else (True, False)
-        categories = [
-            c for c, flag in (("series", has_series), ("movies", has_movies)) if flag
+
+        metas = [meta_by_folder.get(folder) or {} for folder in members]
+        canonical = next(
+            (
+                folder
+                for folder in members
+                if (meta_by_folder.get(folder) or {}).get("title_en")
+            ),
+            members[0],
+        )
+        ordered_members = [canonical] + [
+            folder for folder in members if folder != canonical
         ]
+
+        display_title = next(
+            (
+                meta.get("title_en") or meta.get("title_romaji")
+                for meta in metas
+                if meta.get("title_en") or meta.get("title_romaji")
+            ),
+            canonical,
+        )
+        cover = next((meta.get("cover") for meta in metas if meta.get("cover")), "")
+        year = next((meta.get("year") for meta in metas if meta.get("year")), None)
+        score = next(
+            (meta.get("score") for meta in metas if meta.get("score") is not None),
+            None,
+        )
+        genres = next((meta.get("genres") for meta in metas if meta.get("genres")), [])
+        categories = []
+        for folder in ordered_members:
+            for category in categories_by_folder.get(folder, []):
+                if category not in categories:
+                    categories.append(category)
         if not categories:
             categories = ["series"]
-        cached = db.get_library_meta(folder) or {}
-        display_title = cached.get("title_en") or cached.get("title_romaji") or folder
+
         result.append(
             {
-                "folder": folder,
+                "folder": canonical,
+                "folders": ordered_members,
+                "group_key": group["key"],
                 "title": display_title,
-                "poster_url": cached.get("cover") or "",
-                "year": cached.get("year"),
-                "score": cached.get("score"),
-                "genres": cached.get("genres") or [],
+                "poster_url": cover,
+                "year": year,
+                "score": score,
+                "genres": genres,
                 "categories": categories,
                 "hidden": hidden,
+                "member_count": len(ordered_members),
+                "similar_folders": group["similar"],
             }
         )
+    return result
+
+
+def list_titles_with_meta(custom_path_id=None, lang_folder=None, include_hidden=False):
+    """One entry per logical title, with member folders and merged metadata."""
+    return _build_library_groups(
+        custom_path_id,
+        lang_folder,
+        include_hidden=include_hidden,
+    )
+
+
+def merge_folders(folders, custom_path_id=None, lang_folder=None):
+    """Persist a manual merge for two or more existing folders."""
+    base = _resolve_base(custom_path_id, lang_folder)
+    names = []
+    for folder in folders or []:
+        name = str(folder or "")
+        target = _safe_child(base, name)
+        if target is None or not target.is_dir():
+            raise LibraryError("Title not found")
+        if name not in names:
+            names.append(name)
+    if len(names) < 2:
+        raise LibraryError("Select at least two titles to merge")
+    key = "manual:" + uuid.uuid4().hex
+    db.set_library_group_overrides(custom_path_id, lang_folder, names, key)
+    return key
+
+
+def split_folders(folders, custom_path_id=None, lang_folder=None):
+    """Persist a manual split so automatic matching will not re-merge."""
+    base = _resolve_base(custom_path_id, lang_folder)
+    names = []
+    for folder in folders or []:
+        name = str(folder or "")
+        target = _safe_child(base, name)
+        if target is None or not target.is_dir():
+            raise LibraryError("Title not found")
+        if name not in names:
+            names.append(name)
+    if not names:
+        raise LibraryError("Select at least one title to split")
+    for name in names:
+        key = f"solo:{uuid.uuid4().hex}"
+        db.set_library_group_overrides(custom_path_id, lang_folder, [name], key)
+    return len(names)
+
+
+def continue_watching(limit=12, custom_path_id=None, lang_folder=None):
+    """Recent playback rows collapsed to one logical title each."""
+    rows = db.list_recent_playback(limit=300)
+    if not rows:
+        return []
+
+    folder_entries = {}
+    for location in list_locations().get("locations", []):
+        if not location.get("exists"):
+            continue
+        if (
+            custom_path_id is not None
+            and location.get("custom_path_id") != custom_path_id
+        ):
+            continue
+        if lang_folder and location.get("lang_folder") != lang_folder:
+            continue
+        try:
+            groups = _build_library_groups(
+                location.get("custom_path_id"),
+                location.get("lang_folder"),
+                classify=False,
+            )
+        except LibraryError:
+            continue
+        for entry in groups:
+            for folder in entry["folders"]:
+                folder_entries.setdefault(
+                    folder,
+                    {
+                        **entry,
+                        "custom_path_id": location.get("custom_path_id"),
+                        "lang_folder": location.get("lang_folder"),
+                    },
+                )
+
+    seen = set()
+    result = []
+    for row in rows:
+        entry = folder_entries.get(row["folder"])
+        if not entry or entry["group_key"] in seen:
+            continue
+        seen.add(entry["group_key"])
+        result.append(
+            {
+                "folder": entry["folder"],
+                "folders": entry["folders"],
+                "group_key": entry["group_key"],
+                "title": entry["title"],
+                "poster_url": entry["poster_url"],
+                "year": entry["year"],
+                "score": entry["score"],
+                "custom_path_id": entry["custom_path_id"],
+                "lang_folder": entry["lang_folder"],
+                "source_folder": row["folder"],
+                "season": str(row["season"]),
+                "episode": int(row["episode"]),
+                "position": int(row["position"] or 0),
+                "updated_at": row["updated_at"],
+            }
+        )
+        if len(result) >= int(limit):
+            break
     return result
 
 

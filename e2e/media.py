@@ -6,9 +6,11 @@ import subprocess
 from pathlib import Path
 
 TITLE = "ASS Test (2026)"
+DUPLICATE_TITLE = "ASS Test (2026) [imdbid-tt0000001]"
 SEASON = "1"
 ASS_EPISODE = 1
 VTT_EPISODE = 2
+MERGED_EPISODE = 3
 
 ASS_TEXT = r"""[Script Info]
 ScriptType: v4.00+
@@ -139,6 +141,13 @@ def build_library(root: Path, ffmpeg: str) -> None:
             season / f"ASS Test S{int(SEASON):02d}E{VTT_EPISODE:03d}.mkv",
             "srt",
             "eng",
+        )
+        duplicate = root / DUPLICATE_TITLE / f"Season {SEASON}"
+        duplicate.mkdir(parents=True, exist_ok=True)
+        (
+            duplicate / f"ASS Test S{int(SEASON):02d}E{MERGED_EPISODE:03d}.mkv"
+        ).write_bytes(
+            (season / f"ASS Test S{int(SEASON):02d}E{ASS_EPISODE:03d}.mkv").read_bytes()
         )
     finally:
         ass_source.unlink(missing_ok=True)

@@ -17,7 +17,26 @@
   <p class="page-hint" data-i18n="library.hint">
     Everything you have downloaded, as a poster wall. Click a card to see its episodes.
   </p>
+  <div id="libraryContinue" class="lib-continue" hidden></div>
   <div id="libraryTree" class="library-tree"></div>
+</div>
+
+<div class="overlay" id="mergeOverlay" data-close-on-backdrop hidden>
+  <div class="modal modal-narrow" role="dialog" aria-modal="true" aria-labelledby="mergeTitle">
+    <button class="modal-close" data-close-modal aria-label="Close"
+      data-i18n-aria-label="common.close">&times;</button>
+    <h2 class="modal-title" id="mergeTitle">Merge titles</h2>
+    <p class="page-hint" data-i18n="library.merge_hint">
+      Select the folders that belong to the same series. Files are not moved.
+    </p>
+    <div class="lib-merge-list" id="mergeList"></div>
+    <div class="modal-actions">
+      <button class="btn btn-primary" type="button" id="mergeConfirm"
+        data-i18n="library.merge_confirm">Merge selected</button>
+      <button class="btn btn-ghost" type="button" data-close-modal
+        data-i18n="common.cancel">Cancel</button>
+    </div>
+  </div>
 </div>
 {% endblock %}
 

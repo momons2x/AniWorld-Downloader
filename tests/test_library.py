@@ -350,7 +350,10 @@ def test_a_temp_file_with_the_marker_mid_name_is_not_shown_as_a_movie(downloads)
 def test_a_series_only_folder_is_classified_as_series(episode_file):
     episode_file("Naruto", 1, 1)
     titles = library.list_titles_with_meta()
-    assert titles == [{"folder": "Naruto", "title": "Naruto", "poster_url": "", "year": None, "score": None, "genres": [], "categories": ["series"], "hidden": False}]
+    assert [title["folder"] for title in titles] == ["Naruto"]
+    assert titles[0]["categories"] == ["series"]
+    assert titles[0]["folders"] == ["Naruto"]
+    assert titles[0]["hidden"] is False
 
 
 def test_a_movie_only_folder_is_classified_as_movies(downloads):
@@ -358,14 +361,16 @@ def test_a_movie_only_folder_is_classified_as_movies(downloads):
     folder.mkdir()
     (folder / "Your Name.mkv").write_bytes(b"x")
     titles = library.list_titles_with_meta()
-    assert titles == [{"folder": "Your Name", "title": "Your Name", "poster_url": "", "year": None, "score": None, "genres": [], "categories": ["movies"], "hidden": False}]
+    assert [title["folder"] for title in titles] == ["Your Name"]
+    assert titles[0]["categories"] == ["movies"]
 
 
 def test_a_folder_with_both_is_classified_as_both(episode_file, downloads):
     episode_file("Naruto", 1, 1)
     (downloads / "Naruto" / "Naruto The Movie.mkv").write_bytes(b"x")
     titles = library.list_titles_with_meta()
-    assert titles == [{"folder": "Naruto", "title": "Naruto", "poster_url": "", "year": None, "score": None, "genres": [], "categories": ["series", "movies"], "hidden": False}]
+    assert [title["folder"] for title in titles] == ["Naruto"]
+    assert titles[0]["categories"] == ["series", "movies"]
 
 
 def test_an_in_progress_movie_download_is_still_classified_as_a_movie(downloads):
@@ -373,13 +378,15 @@ def test_an_in_progress_movie_download_is_still_classified_as_a_movie(downloads)
     folder.mkdir()
     (folder / "Some Film (2026).temp_full.mkv").write_bytes(b"x")
     titles = library.list_titles_with_meta()
-    assert titles == [{"folder": "Some Film", "title": "Some Film", "poster_url": "", "year": None, "score": None, "genres": [], "categories": ["movies"], "hidden": False}]
+    assert [title["folder"] for title in titles] == ["Some Film"]
+    assert titles[0]["categories"] == ["movies"]
 
 
 def test_an_empty_folder_falls_back_to_series(downloads):
     (downloads / "Empty Show").mkdir()
     titles = library.list_titles_with_meta()
-    assert titles == [{"folder": "Empty Show", "title": "Empty Show", "poster_url": "", "year": None, "score": None, "genres": [], "categories": ["series"], "hidden": False}]
+    assert [title["folder"] for title in titles] == ["Empty Show"]
+    assert titles[0]["categories"] == ["series"]
 
 
 # ---------------------------------------------------------------------------
@@ -482,10 +489,8 @@ def test_hidden_titles_are_excluded_and_can_be_shown(episode_file):
     assert [title["folder"] for title in titles] == ["Naruto"]
     assert titles[0]["hidden"] is False
     shown = library.list_titles_with_meta(include_hidden=True)
-    assert shown == [
-        {"folder": "Naruto", "title": "Naruto", "poster_url": "", "year": None, "score": None, "genres": [], "categories": ["series"], "hidden": False},
-        {"folder": "Secret", "title": "Secret", "poster_url": "", "year": None, "score": None, "genres": [], "categories": ["series"], "hidden": True},
-    ]
+    assert [title["folder"] for title in shown] == ["Naruto", "Secret"]
+    assert [title["hidden"] for title in shown] == [False, True]
     assert library.set_hidden("Secret", False) is False
     assert [title["folder"] for title in library.list_titles_with_meta()] == [
         "Naruto",
@@ -503,3 +508,101 @@ def test_deleting_a_title_clears_its_hidden_flag(episode_file):
     library.set_hidden("Naruto", True)
     library.delete("Naruto")
     assert not db.is_library_hidden("Naruto")
+
+
+# ---------------------------------------------------------------------------
+# Logical series groups
+# ---------------------------------------------------------------------------
+def test_duplicate_folders_with_the_same_anilist_id_are_one_title(episode_file):
+    episode_file("Dupe (2026)", 1, 1)
+    episode_file("Dupe (2026) [imdbid-tt1234567]", 1, 2)
+    for folder in ("Dupe (2026)", "Dupe (2026) [imdbid-tt1234567]"):
+        db.set_library_meta(
+            folder,
+            {
+                "anilist_id": 99,
+                "title_en": "Dupe",
+                "title_romaji": "Dupe",
+                "year": 2026,
+            },
+        )
+
+    titles = library.list_titles_with_meta()
+    assert len(titles) == 1
+    entry = titles[0]
+    assert entry["member_count"] == 2
+    assert entry["folders"] == [
+        "Dupe (2026)",
+        "Dupe (2026) [imdbid-tt1234567]",
+    ]
+
+    result = library.read_title(entry["folder"], folders=entry["folders"])
+    assert [episode["episode"] for episode in result["seasons"]["1"]] == [1, 2]
+    assert result["folders"] == entry["folders"]
+
+
+def test_title_variants_merge_without_cached_metadata(episode_file):
+    episode_file("Ichijouma Mankitsugurashi! (2026)", 1, 11)
+    episode_file("Ichijyoma Mankitsu Gurashi! (2026) [imdbid-tt41398126]", 1, 1)
+
+    titles = library.list_titles_with_meta()
+    assert len(titles) == 1
+    assert titles[0]["member_count"] == 2
+
+
+def test_sequel_like_titles_are_not_merged_or_suggested(episode_file):
+    episode_file("Kaguya-sama Love is War (2019)", 1, 1)
+    episode_file("Kaguya-sama Love is War OVA (2019)", 1, 1)
+
+    titles = library.list_titles_with_meta()
+    assert len(titles) == 2
+    assert all(not title["similar_folders"] for title in titles)
+
+
+def test_manual_merge_and_split_override_automatic_grouping(episode_file):
+    episode_file("First Show (2026)", 1, 1)
+    episode_file("Second Show (2026)", 1, 1)
+
+    key = library.merge_folders(["First Show (2026)", "Second Show (2026)"])
+    assert key.startswith("manual:")
+    merged = library.list_titles_with_meta()
+    assert len(merged) == 1
+    assert merged[0]["folders"] == ["First Show (2026)", "Second Show (2026)"]
+
+    assert library.split_folders(merged[0]["folders"]) == 2
+    split = library.list_titles_with_meta()
+    assert [title["folders"] for title in split] == [
+        ["First Show (2026)"],
+        ["Second Show (2026)"],
+    ]
+
+
+def test_read_title_combines_members_and_keeps_the_largest_duplicate(episode_file):
+    episode_file("First Show (2026)", 1, 1, size=100)
+    episode_file("First Show (2026)", 1, 2, size=50)
+    episode_file("Second Show (2026)", 1, 1, size=200)
+    folders = ["First Show (2026)", "Second Show (2026)"]
+    library.merge_folders(folders)
+
+    result = library.read_title(folders[0], folders=folders)
+    episodes = {episode["episode"]: episode for episode in result["seasons"]["1"]}
+    assert episodes[1]["folder"] == "Second Show (2026)"
+    assert episodes[1]["size"] == 200
+    assert episodes[2]["folder"] == "First Show (2026)"
+    assert result["total_episodes"] == 2
+    assert result["total_size"] == 250
+
+
+def test_continue_watching_collapses_duplicate_folder_progress(episode_file):
+    episode_file("Dupe (2026)", 1, 1)
+    episode_file("Dupe (2026) [imdbid-tt1234567]", 1, 2)
+    db.set_playback_position("Dupe (2026)", 1, 1, 30)
+    db.set_playback_position("Dupe (2026) [imdbid-tt1234567]", 1, 2, 90)
+
+    items = library.continue_watching()
+    assert len(items) == 1
+    assert items[0]["title"] == "Dupe (2026)"
+    assert items[0]["source_folder"] == "Dupe (2026) [imdbid-tt1234567]"
+    assert items[0]["season"] == "1"
+    assert items[0]["episode"] == 2
+    assert items[0]["position"] == 90

@@ -4,7 +4,7 @@ import curl_cffi.requests
 import niquests
 import pytest
 
-from aniworld.web import db
+from aniworld.web import db, library
 from aniworld.web.views import api_media
 
 
@@ -687,7 +687,14 @@ def test_play_endpoint_mints_token_and_streams(client, episode_file, monkeypatch
     episode_file("Naruto", 1, 1)
     from aniworld.web import playback
 
-    def fake_start_async(folder, season, episode, custom_path_id=None, lang_folder=None):
+    def fake_start_async(
+        folder,
+        season,
+        episode,
+        custom_path_id=None,
+        lang_folder=None,
+        file_name=None,
+    ):
         src, _ = __import__("aniworld.web.library", fromlist=["find_video"]).find_video(
             folder, season, episode
         )
@@ -723,6 +730,7 @@ def test_play_endpoint_passes_audio_and_force_transcode(client, episode_file, mo
         lang_folder=None,
         audio_ordinal=None,
         force_transcode=False,
+        file_name=None,
     ):
         captured.update(
             audio_ordinal=audio_ordinal, force_transcode=force_transcode
@@ -845,28 +853,8 @@ def test_hide_endpoint_filters_titles(client, episode_file):
     titles = client.get("/api/library/titles").get_json()["titles"]
     assert [title["folder"] for title in titles] == ["Naruto"]
     shown = client.get("/api/library/titles?include_hidden=1").get_json()["titles"]
-    assert shown == [
-        {
-            "folder": "Naruto",
-            "title": "Naruto",
-            "poster_url": "",
-            "year": None,
-            "score": None,
-            "genres": [],
-            "categories": ["series"],
-            "hidden": False,
-        },
-        {
-            "folder": "Secret",
-            "title": "Secret",
-            "poster_url": "",
-            "year": None,
-            "score": None,
-            "genres": [],
-            "categories": ["series"],
-            "hidden": True,
-        },
-    ]
+    assert [title["folder"] for title in shown] == ["Naruto", "Secret"]
+    assert [title["hidden"] for title in shown] == [False, True]
 
 
 def test_hide_endpoint_needs_a_folder(client):
@@ -897,3 +885,149 @@ def test_titles_include_cached_anilist_metadata(client, episode_file):
     assert title["poster_url"] == "https://cdn.example/cover.jpg"
     assert title["year"] == 2002
     assert title["score"] == 82
+
+
+# ---------------------------------------------------------------------------
+# Logical series groups
+# ---------------------------------------------------------------------------
+def test_titles_endpoint_merges_duplicate_folders(client, episode_file):
+    episode_file("Dupe (2026)", 1, 1)
+    episode_file("Dupe (2026) [imdbid-tt1234567]", 1, 2)
+
+    titles = client.get("/api/library/titles").get_json()["titles"]
+    assert len(titles) == 1
+    assert titles[0]["member_count"] == 2
+    assert len(titles[0]["folders"]) == 2
+
+
+def test_title_endpoint_reads_all_group_folders(client, episode_file):
+    episode_file("Dupe (2026)", 1, 1)
+    episode_file("Dupe (2026) [imdbid-tt1234567]", 1, 2)
+
+    body = client.get(
+        "/api/library/title?folder=Dupe%20(2026)"
+        "&group_folder=Dupe%20(2026)%20%5Bimdbid-tt1234567%5D"
+    ).get_json()
+    assert body["total_episodes"] == 2
+    assert [episode["episode"] for episode in body["seasons"]["1"]] == [1, 2]
+
+
+def test_merge_and_split_endpoints(client, episode_file):
+    episode_file("First Show (2026)", 1, 1)
+    episode_file("Second Show (2026)", 1, 1)
+
+    response = client.post(
+        "/api/library/merge",
+        json={"folders": ["First Show (2026)", "Second Show (2026)"]},
+    )
+    assert response.status_code == 200
+    assert response.get_json()["group_key"].startswith("manual:")
+    assert len(client.get("/api/library/titles").get_json()["titles"]) == 1
+
+    response = client.post(
+        "/api/library/split",
+        json={"folders": ["First Show (2026)", "Second Show (2026)"]},
+    )
+    assert response.status_code == 200
+    assert response.get_json() == {"ok": True, "split": 2}
+    assert len(client.get("/api/library/titles").get_json()["titles"]) == 2
+
+
+def test_continue_endpoint_returns_group_item(client, episode_file):
+    episode_file("Dupe (2026)", 1, 1)
+    episode_file("Dupe (2026) [imdbid-tt1234567]", 1, 2)
+    db.set_playback_position("Dupe (2026) [imdbid-tt1234567]", 1, 2, 90)
+
+    items = client.get("/api/library/continue").get_json()["items"]
+    assert len(items) == 1
+    assert items[0]["source_folder"] == "Dupe (2026) [imdbid-tt1234567]"
+    assert items[0]["episode"] == 2
+    assert items[0]["position"] == 90
+    assert len(items[0]["folders"]) == 2
+
+
+def test_hide_endpoint_hides_every_group_folder(client, episode_file):
+    episode_file("Dupe (2026)", 1, 1)
+    episode_file("Dupe (2026) [imdbid-tt1234567]", 1, 2)
+    folders = ["Dupe (2026)", "Dupe (2026) [imdbid-tt1234567]"]
+
+    response = client.post(
+        "/api/library/hide", json={"folders": folders, "hidden": True}
+    )
+    assert response.get_json() == {"ok": True, "hidden": True}
+    assert client.get("/api/library/titles").get_json()["titles"] == []
+    shown = client.get("/api/library/titles?include_hidden=1").get_json()["titles"]
+    assert len(shown) == 1
+    assert shown[0]["hidden"] is True
+
+
+def test_delete_endpoint_deletes_every_group_folder(client, episode_file, downloads):
+    episode_file("Dupe (2026)", 1, 1)
+    episode_file("Dupe (2026) [imdbid-tt1234567]", 1, 2)
+    folders = ["Dupe (2026)", "Dupe (2026) [imdbid-tt1234567]"]
+
+    response = client.post("/api/library/delete", json={"folders": folders})
+    assert response.get_json() == {"ok": True, "deleted": 2}
+    assert not (downloads / folders[0]).exists()
+    assert not (downloads / folders[1]).exists()
+
+
+def test_delete_season_skips_group_members_without_that_season(
+    client, episode_file, downloads
+):
+    episode_file("First Show (2026)", 1, 1)
+    episode_file("Second Show (2026)", 2, 1)
+    folders = ["First Show (2026)", "Second Show (2026)"]
+
+    response = client.post(
+        "/api/library/delete", json={"folders": folders, "season": 2}
+    )
+    assert response.get_json() == {"ok": True, "deleted": 1}
+    assert (downloads / folders[0] / "Season 1").exists()
+    assert not (downloads / folders[1]).exists()
+
+
+def test_play_endpoint_passes_the_selected_group_file(client, episode_file, monkeypatch):
+    episode_file("Dupe (2026)", 1, 2)
+    from aniworld.web import playback
+
+    captured = {}
+
+    def fake_start_async(
+        folder,
+        season,
+        episode,
+        custom_path_id=None,
+        lang_folder=None,
+        audio_ordinal=None,
+        force_transcode=False,
+        file_name=None,
+    ):
+        captured.update(folder=folder, file_name=file_name)
+        src = library.find_video(folder, season, episode, file_name=file_name)
+        return {"status": "ready", "token": playback.register(src[0], source_path=src[0])}
+
+    monkeypatch.setattr(playback, "start_async", fake_start_async)
+    response = client.post(
+        "/api/library/play",
+        json={
+            "folder": "Dupe (2026)",
+            "season": 1,
+            "episode": 2,
+            "file": "Dupe (2026) S01E002.mkv",
+        },
+    )
+    assert response.status_code == 200
+    assert captured == {
+        "folder": "Dupe (2026)",
+        "file_name": "Dupe (2026) S01E002.mkv",
+    }
+
+
+def test_merging_needs_two_existing_folders(client, episode_file):
+    episode_file("Only Show (2026)", 1, 1)
+    response = client.post(
+        "/api/library/merge", json={"folders": ["Only Show (2026)"]}
+    )
+    assert response.status_code == 400
+    assert "two" in response.get_json()["error"]

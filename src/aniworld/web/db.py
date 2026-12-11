@@ -217,6 +217,20 @@ _SCHEMA = (
         fetched_at TEXT NOT NULL DEFAULT (datetime('now'))
     )
     """,
+    """
+    CREATE TABLE IF NOT EXISTS library_group_overrides (
+        custom_path_id INTEGER NOT NULL DEFAULT 0,
+        lang_folder TEXT NOT NULL DEFAULT '',
+        folder TEXT NOT NULL,
+        group_key TEXT NOT NULL,
+        updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+        PRIMARY KEY (custom_path_id, lang_folder, folder)
+    )
+    """,
+    (
+        "CREATE INDEX IF NOT EXISTS idx_library_group_key "
+        "ON library_group_overrides (custom_path_id, lang_folder, group_key)"
+    ),
 )
 
 # Columns added after the first release. Older databases get them via ALTER.
@@ -1020,6 +1034,55 @@ def get_library_hidden():
     return {row["folder"] for row in rows}
 
 
+def get_library_group_overrides(custom_path_id=None, lang_folder=None):
+    """{folder: manual/solo group key} for one library location."""
+    path_id = int(custom_path_id or 0)
+    lang = str(lang_folder or "")
+    with session() as conn:
+        rows = conn.execute(
+            "SELECT folder, group_key FROM library_group_overrides "
+            "WHERE custom_path_id = ? AND lang_folder = ?",
+            (path_id, lang),
+        ).fetchall()
+    return {row["folder"]: row["group_key"] for row in rows}
+
+
+def set_library_group_overrides(custom_path_id, lang_folder, folders, group_key):
+    """Persist one manual merge or split decision for several folders."""
+    path_id = int(custom_path_id or 0)
+    lang = str(lang_folder or "")
+    with session() as conn:
+        conn.executemany(
+            "INSERT INTO library_group_overrides "
+            "(custom_path_id, lang_folder, folder, group_key) VALUES (?, ?, ?, ?) "
+            "ON CONFLICT(custom_path_id, lang_folder, folder) DO UPDATE SET "
+            "group_key = excluded.group_key, updated_at = datetime('now')",
+            [(path_id, lang, folder, group_key) for folder in folders],
+        )
+
+
+def delete_library_group_override(folder, custom_path_id=None, lang_folder=None):
+    path_id = int(custom_path_id or 0)
+    lang = str(lang_folder or "")
+    with session() as conn:
+        conn.execute(
+            "DELETE FROM library_group_overrides "
+            "WHERE custom_path_id = ? AND lang_folder = ? AND folder = ?",
+            (path_id, lang, folder),
+        )
+
+
+def list_recent_playback(limit=200):
+    """Most recently updated playback rows, newest first."""
+    with session() as conn:
+        return _rows(
+            conn,
+            "SELECT folder, season, episode, position, updated_at "
+            "FROM playback_progress ORDER BY updated_at DESC, rowid DESC LIMIT ?",
+            (int(limit),),
+        )
+
+
 def is_library_hidden(folder):
     if not folder:
         return False
@@ -1058,11 +1121,34 @@ def get_playback_positions(folder):
     """{season: {episode: position}} for one library title."""
     with session() as conn:
         rows = conn.execute(
-            "SELECT season, episode, position FROM playback_progress WHERE folder = ?", (folder,)
+            "SELECT season, episode, position FROM playback_progress WHERE folder = ?",
+            (folder,),
         ).fetchall()
     positions = {}
     for row in rows:
-        positions.setdefault(str(row["season"]), {})[str(row["episode"])] = row["position"]
+        positions.setdefault(str(row["season"]), {})[str(row["episode"])] = row[
+            "position"
+        ]
+    return positions
+
+
+def get_playback_positions_for_folders(folders):
+    """Latest position per season/episode across several folders."""
+    names = [str(folder) for folder in folders if folder]
+    if not names:
+        return {}
+    placeholders = ",".join("?" for _ in names)
+    with session() as conn:
+        rows = conn.execute(
+            "SELECT folder, season, episode, position, updated_at FROM playback_progress "
+            f"WHERE folder IN ({placeholders}) ORDER BY updated_at ASC, rowid ASC",
+            names,
+        ).fetchall()
+    positions = {}
+    for row in rows:
+        positions.setdefault(str(row["season"]), {})[str(row["episode"])] = row[
+            "position"
+        ]
     return positions
 
 

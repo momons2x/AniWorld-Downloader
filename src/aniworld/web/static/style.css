@@ -3026,6 +3026,106 @@ details.advanced summary:hover {
 .player-video { width: 100%; border-radius: 10px; background: var(--lib-thumb-bg); aspect-ratio: 16/9; }
 
 /* ===== Library cards (home-page style) ===== */
+.lib-continue { margin-bottom: 26px; }
+.lib-continue-grid {
+  display: flex;
+  gap: 12px;
+  overflow-x: auto;
+  padding: 2px 2px 8px;
+  scrollbar-width: thin;
+}
+.lib-continue-card {
+  width: 300px;
+  flex: none;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 8px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: inherit;
+  text-decoration: none;
+  transition: border-color 0.2s, transform 0.2s, box-shadow 0.2s;
+}
+.lib-continue-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--card-hover-border);
+  box-shadow: var(--shadow-card);
+}
+.lib-continue-poster {
+  position: relative;
+  width: 92px;
+  height: 128px;
+  flex: none;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--surface-poster);
+}
+.lib-continue-poster img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.lib-continue-poster .lib-card-placeholder { height: 100%; font-size: 1.8rem; }
+.lib-continue-play {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--play-bg-hover);
+  color: var(--play-text);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.9rem;
+  opacity: 0.9;
+}
+.lib-continue-body { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.lib-continue-title {
+  font-weight: 700;
+  color: var(--text-bright);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.lib-continue-meta { font-size: 0.78rem; color: var(--text-muted); }
+.lib-merge-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: min(50vh, 420px);
+  overflow-y: auto;
+}
+.lib-merge-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-soft);
+  border-radius: 10px;
+  background: var(--surface);
+  cursor: pointer;
+}
+.lib-merge-option:hover { border-color: var(--card-hover-border); }
+.lib-merge-copy { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1; }
+.lib-merge-title { color: var(--text-bright); font-weight: 600; }
+.lib-merge-folders { color: var(--text-muted); font-size: 0.75rem; word-break: break-word; }
+.lib-merge-tag {
+  flex: none;
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  padding: 2px 7px;
+}
 .lib-section-title {
   font-size: 1rem;
   font-weight: 700;

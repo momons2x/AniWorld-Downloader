@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import base64
-from urllib.parse import urlencode
+from urllib.parse import parse_qs, urlencode, urlparse
 
 import pytest
 
@@ -30,6 +30,64 @@ def open_episode(page, base_url, episode):
         "() => document.getElementById('watchCancel').hidden",
         timeout=TIMEOUT,
     )
+
+
+def test_merged_series_lists_and_plays_episodes_from_every_folder(page, live_server):
+    page.goto(f"{live_server}/library", wait_until="domcontentloaded")
+    card = page.locator(f'.lib-card[data-folder="{media.TITLE}"]')
+    card.wait_for(timeout=TIMEOUT)
+    assert page.locator(".lib-card").count() == 1
+    assert "2 folders" in card.inner_text()
+
+    card.locator(".lib-card-link").click()
+    page.wait_for_selector("#watchEpisodes .watch-ep", timeout=TIMEOUT)
+    assert page.locator("#watchEpisodes .watch-ep").count() == 3
+
+    merged = page.locator(
+        f'#watchEpisodes .watch-ep[data-season="{media.SEASON}"]'
+        f'[data-episode="{media.MERGED_EPISODE}"]'
+    )
+    merged.click()
+    page.wait_for_function(
+        """(folder) => {
+          const video = document.getElementById('watchPlayer');
+          return video.dataset.folder === folder && Boolean(video.currentSrc);
+        }""",
+        arg=media.DUPLICATE_TITLE,
+        timeout=TIMEOUT,
+    )
+    assert page.locator("#watchEpisodes .watch-ep.active").count() == 1
+
+
+def test_continue_watching_resumes_the_grouped_episode(page, live_server):
+    payload = {
+        "folder": media.DUPLICATE_TITLE,
+        "season": int(media.SEASON),
+        "episode": media.MERGED_EPISODE,
+        "position": 42,
+    }
+    page.goto(f"{live_server}/library", wait_until="domcontentloaded")
+    page.evaluate(
+        """async (payload) => {
+          const response = await fetch('/api/library/progress', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          });
+          if (!response.ok) throw new Error('progress failed');
+        }""",
+        payload,
+    )
+
+    page.goto(f"{live_server}/library", wait_until="domcontentloaded")
+    card = page.locator("#libraryContinue .lib-continue-card")
+    card.wait_for(timeout=TIMEOUT)
+    assert "S01E003" in card.inner_text()
+    query = parse_qs(urlparse(card.get_attribute("href")).query)
+    assert query["season"] == [media.SEASON]
+    assert query["episode"] == [str(media.MERGED_EPISODE)]
+    assert query["folder"] == [media.TITLE]
+    assert query["group_folder"] == [media.DUPLICATE_TITLE]
 
 
 def wait_for_jassub(page):

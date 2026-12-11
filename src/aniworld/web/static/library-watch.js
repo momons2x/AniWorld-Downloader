@@ -6,6 +6,7 @@
 (function () {
   const params = new URLSearchParams(window.location.search);
   const folder = params.get("folder") || "";
+  const groupFolders = params.getAll("group_folder").filter(Boolean);
   const pathId = params.get("path_id") || "";
   const langFolder = params.get("lang_folder") || "";
 
@@ -123,6 +124,16 @@
     if (pathId) query.set("path_id", pathId);
     if (langFolder) query.set("lang_folder", langFolder);
     return query.toString();
+  }
+
+  function groupQuery() {
+    const query = new URLSearchParams();
+    groupFolders.forEach((name) => query.append("group_folder", name));
+    return query.toString();
+  }
+
+  function episodeSource(item) {
+    return (item && item.folder) || folder;
   }
 
   /* esc() leaves quotes alone, which is fine in text but not inside an
@@ -957,7 +968,8 @@
     if (!next) return;
     const audio = preferredAudio();
     apiSend("/api/library/play", "POST", {
-      folder,
+      folder: episodeSource(next),
+      file: next.file,
       season: next.season === "movie" ? next.season : Number(next.season),
       episode: Number(next.episode),
       ...(pathId ? { custom_path_id: pathId } : {}),
@@ -986,7 +998,7 @@
       "/api/library/progress",
       "POST",
       {
-        folder,
+        folder: video.dataset.folder || folder,
         season: season === "movie" ? season : Number(season),
         episode: Number(episode),
         position,
@@ -1097,9 +1109,12 @@
 
   async function play(season, episode, index, options) {
     options = options || {};
+    const item = flatEpisodes[index];
+    const sourceFolder = episodeSource(item);
     const sameEpisode =
       video.dataset.season === String(season) &&
-      video.dataset.episode === String(episode);
+      video.dataset.episode === String(episode) &&
+      video.dataset.folder === sourceFolder;
     if (!sameEpisode) retriedTranscode = false;
     savePosition(true);
     currentIndex = index;
@@ -1129,7 +1144,8 @@
     );
     try {
       const data = await apiSend("/api/library/play", "POST", {
-        folder,
+        folder: sourceFolder,
+        file: item ? item.file : undefined,
         season: season === "movie" ? season : Number(season),
         episode: Number(episode),
         ...(pathId ? { custom_path_id: pathId } : {}),
@@ -1142,6 +1158,7 @@
       // must keep saving under the previous episode's key.
       video.dataset.season = String(season);
       video.dataset.episode = String(episode);
+      video.dataset.folder = sourceFolder;
       attachStream(data, { resume: options.resume });
     } catch (error) {
       showStatus(error.message, () => play(season, episode, index, options));
@@ -1266,11 +1283,14 @@
 
   async function deleteEpisode(row) {
     if (!window.confirm(t("library.confirm_episode", "Really delete this episode?"))) return;
+    const item = flatEpisodes[Number(row.dataset.index)];
+    if (!item) return;
     const season = row.dataset.season;
     const episode = Number(row.dataset.episode);
     try {
       await apiSend("/api/library/delete", "POST", {
-        folder,
+        folder: episodeSource(item),
+        file: item.file,
         season: season === "movie" ? season : Number(season),
         episode,
         ...(pathId ? { custom_path_id: pathId } : {}),
@@ -1293,7 +1313,7 @@
     if (!window.confirm(message)) return;
     try {
       await apiSend("/api/library/delete", "POST", {
-        folder,
+        folders: (details && details.folders) || [folder],
         season: season === "movie" ? season : Number(season),
         ...(pathId ? { custom_path_id: pathId } : {}),
         ...(langFolder ? { lang_folder: langFolder } : {}),
@@ -1307,7 +1327,7 @@
   }
 
   async function loadTitle() {
-    const query = locationQuery();
+    const query = [locationQuery(), groupQuery()].filter(Boolean).join("&");
     const encoded = encodeURIComponent(folder);
     episodesEl.innerHTML = `<div class="empty-state">${esc(t("common.loading", "Loading..."))}</div>`;
     try {
@@ -1974,12 +1994,21 @@
   });
 
   deleteTitle.addEventListener("click", async () => {
-    const name = folder;
-    const message = t("library.confirm_title", 'Really delete all of "{name}"?', { name });
+    const folders = (details && details.folders) || [folder];
+    const name =
+      (details && details.title) || (titleEl.textContent !== "..." ? titleEl.textContent : folder);
+    const suffix =
+      folders.length > 1
+        ? t("library.confirm_folders", " This removes {count} folders.", {
+            count: folders.length,
+          })
+        : "";
+    const message =
+      t("library.confirm_title", 'Really delete all of "{name}"?', { name }) + suffix;
     if (!window.confirm(message)) return;
     try {
       await apiSend("/api/library/delete", "POST", {
-        folder,
+        folders,
         ...(pathId ? { custom_path_id: pathId } : {}),
         ...(langFolder ? { lang_folder: langFolder } : {}),
       });

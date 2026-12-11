@@ -1062,6 +1062,7 @@ def start_async(
     lang_folder=None,
     audio_ordinal=None,
     force_transcode=False,
+    file_name=None,
 ):
     """Kick off (or find) a playback preparation; never blocks on transcoding.
 
@@ -1070,7 +1071,14 @@ def start_async(
     ffmpeg writes the fragmented cache — the token resolves to the cache path,
     which the stream endpoint serves as it grows.
     """
-    path, ext = lib.find_video(folder, season, episode, custom_path_id, lang_folder)
+    path, ext = lib.find_video(
+        folder,
+        season,
+        episode,
+        custom_path_id,
+        lang_folder,
+        file_name=file_name,
+    )
     info = media.probe(path)
     plan = media.choose_plan(info, ext, audio_ordinal, force_transcode)
 
@@ -1453,9 +1461,23 @@ def ensure_playable(target_path, input_ext):
     return cache
 
 
-def start(folder, season, episode, custom_path_id=None, lang_folder=None):
+def start(
+    folder,
+    season,
+    episode,
+    custom_path_id=None,
+    lang_folder=None,
+    file_name=None,
+):
     """Resolve, make playable, and mint a token for one library video."""
-    path, ext = lib.find_video(folder, season, episode, custom_path_id, lang_folder)
+    path, ext = lib.find_video(
+        folder,
+        season,
+        episode,
+        custom_path_id,
+        lang_folder,
+        file_name=file_name,
+    )
     info = media.probe(path)
     plan = media.choose_plan(info, ext)
     if plan.mode == "direct":

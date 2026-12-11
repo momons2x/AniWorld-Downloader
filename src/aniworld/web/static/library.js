@@ -13,6 +13,9 @@
   let showHidden = false;
   let loadToken = 0;
   let metaObserver = null;
+  let entriesByKey = {};
+  let entriesByLocation = [];
+  let mergeContext = null;
   const metaCache = {};
   const metaRequests = {};
 
@@ -38,12 +41,40 @@
     }|${folder}`;
   }
 
-  function watchHref(folder, location) {
+  function watchHref(folder, location, folders, episodeInfo) {
     const params = new URLSearchParams();
     params.set("folder", folder);
+    (folders && folders.length ? folders : [folder]).forEach((name) => {
+      if (name !== folder) params.append("group_folder", name);
+    });
     if (location && location.custom_path_id) params.set("path_id", location.custom_path_id);
     if (location && location.lang_folder) params.set("lang_folder", location.lang_folder);
+    if (episodeInfo) {
+      params.set("season", episodeInfo.season);
+      params.set("episode", String(episodeInfo.episode));
+    }
     return `/library/watch?${params.toString()}`;
+  }
+
+  function locationOfCard(card) {
+    const node = card && card.closest("[data-location]");
+    return locations[Number(node && node.dataset.location)];
+  }
+
+  function entryOfCard(card) {
+    const item = card && entriesByKey[card.dataset.metaKey];
+    return item ? item.entry : null;
+  }
+
+  function clock(seconds) {
+    const total = Math.max(0, Math.round(Number(seconds) || 0));
+    const hours = Math.floor(total / 3600);
+    const minutes = Math.floor((total % 3600) / 60);
+    const rest = total % 60;
+    if (hours) {
+      return `${hours}:${String(minutes).padStart(2, "0")}:${String(rest).padStart(2, "0")}`;
+    }
+    return `${minutes}:${String(rest).padStart(2, "0")}`;
   }
 
   function message(text) {
@@ -107,11 +138,27 @@
     const folder = typeof entry === "string" ? entry : entry.folder;
     const hidden = Boolean(typeof entry === "object" && entry && entry.hidden);
     const title = (typeof entry === "object" && entry && entry.title) || folder;
+    const folders = (entry && entry.folders) || [folder];
+    const memberCount = entry && entry.member_count ? entry.member_count : folders.length;
+    const similar = (entry && entry.similar_folders) || [];
     const key = metaKey(folder, location);
     const meta = hidden ? {} : metaCache[key] || {};
     const cover = meta.cover;
     const score = meta.score || null;
-    const subtitle = hidden ? t("library.hidden", "Hidden") : cardSubtitle(meta);
+    const subtitleParts = [];
+    if (memberCount > 1) {
+      subtitleParts.push(
+        t("library.folder_count", "{count} folders", { count: memberCount })
+      );
+    }
+    const genres = cardSubtitle(meta);
+    if (genres) subtitleParts.push(genres);
+    if (similar.length) {
+      subtitleParts.push(t("library.possible_duplicate", "Possible duplicate"));
+    }
+    const subtitle = hidden
+      ? t("library.hidden", "Hidden")
+      : subtitleParts.join(" · ");
     const hideLabel = hidden
       ? t("library.unhide", "Unhide")
       : t("library.hide", "Hide");
@@ -128,7 +175,7 @@
     return `
     <div class="poster-card lib-card${hidden ? " is-hidden" : ""}"
          data-folder="${attr(folder)}" data-meta-key="${attr(key)}">
-      <a class="lib-card-link" href="${attr(watchHref(folder, location))}">
+      <a class="lib-card-link" href="${attr(watchHref(folder, location, folders))}">
         <div class="lib-poster">
           ${poster}
           <span class="lib-card-score" ${score ? "" : "hidden"}>${score ? `&#9733; ${esc(String(score))}` : ""}</span>
@@ -151,6 +198,18 @@
           aria-label="${attr(`${t("library.actions", "Actions")} ${title}`)}"
         >&#8943;</button>
         <div class="lib-card-menu-pop" hidden>
+          <button
+            class="lib-card-menu-item"
+            type="button"
+            data-action="merge-title"
+          >${esc(t("library.merge", "Merge with…"))}</button>
+          ${
+            folders.length > 1
+              ? `<button class="lib-card-menu-item" type="button" data-action="split-title">${esc(
+                  t("library.split", "Split series")
+                )}</button>`
+              : ""
+          }
           <button
             class="lib-card-menu-item"
             type="button"
@@ -238,12 +297,62 @@
       .join("")}</div>`;
   }
 
+  function renderContinue(items) {
+    const container = document.getElementById("libraryContinue");
+    if (!container) return;
+    if (!items || !items.length) {
+      container.hidden = true;
+      container.innerHTML = "";
+      return;
+    }
+    const cards = items.map((item) => {
+      const location = {
+        custom_path_id: item.custom_path_id,
+        lang_folder: item.lang_folder,
+      };
+      const href = watchHref(item.folder, location, item.folders, {
+        season: item.season,
+        episode: item.episode,
+      });
+      const label =
+        item.season === "movie"
+          ? t("library.movie", "Movie")
+          : `S${String(item.season).padStart(2, "0")}E${String(
+              item.episode
+            ).padStart(3, "0")}`;
+      const poster = item.poster_url
+        ? `<img src="${esc(item.poster_url)}" alt="" loading="lazy" decoding="async" />`
+        : '<span class="lib-card-placeholder" aria-hidden="true">&#127916;</span>';
+      return `
+        <a class="lib-continue-card" href="${attr(href)}">
+          <span class="lib-continue-poster">
+            ${poster}
+            <span class="lib-continue-play" aria-hidden="true">&#9654;</span>
+          </span>
+          <span class="lib-continue-body">
+            <span class="lib-continue-title" title="${attr(item.title)}">${esc(item.title)}</span>
+            <span class="lib-continue-meta">${esc(label)} · ${clock(item.position)}</span>
+          </span>
+        </a>`;
+    });
+    container.innerHTML = `
+      <div class="lib-section-title">${esc(
+        t("library.continue", "Continue watching")
+      )}</div>
+      <div class="lib-continue-grid">${cards.join("")}</div>`;
+    container.hidden = false;
+  }
+
   async function load() {
     const token = ++loadToken;
     const scrollY = window.scrollY;
+    entriesByKey = {};
     if (metaObserver) metaObserver.disconnect();
     tree.setAttribute("aria-busy", "true");
     tree.innerHTML = message(t("common.loading", "Loading..."));
+    const continuePromise = apiFetch("/api/library/continue")
+      .then((data) => data.items || [])
+      .catch(() => []);
     try {
       let data;
       try {
@@ -256,6 +365,7 @@
       locations = data.locations || [];
 
       if (!locations.length) {
+        renderContinue(await continuePromise);
         tree.innerHTML = message(t("library.empty", "No downloaded content found."));
         return;
       }
@@ -284,6 +394,7 @@
         const movies = titles.filter((entry) => (entry.categories || []).includes("movies"));
         return [...series, ...movies];
       });
+      entriesByLocation = foldersPerLocation;
 
       if (!foldersPerLocation.some((folders) => folders.length)) {
         tree.innerHTML = failedLocations
@@ -294,8 +405,12 @@
 
       // Titles whose meta is already in the DB paint fully on first render.
       locations.forEach((location, index) => {
-        foldersPerLocation[index].forEach((entry) => seedMeta(entry, location));
+        foldersPerLocation[index].forEach((entry) => {
+          seedMeta(entry, location);
+          entriesByKey[metaKey(entry.folder, location)] = { entry, location };
+        });
       });
+      renderContinue(await continuePromise);
 
       const showHeaders = locations.length > 1;
       tree.innerHTML = locations
@@ -341,15 +456,22 @@
     }
   }
 
+  function locationPayload(location, folders) {
+    const payload = { folders };
+    if (location && location.custom_path_id) payload.custom_path_id = location.custom_path_id;
+    if (location && location.lang_folder) payload.lang_folder = location.lang_folder;
+    return payload;
+  }
+
   async function toggleHidden(button) {
     const card = button.closest(".lib-card");
     if (!card) return;
-    const locationNode = card.closest("[data-location]");
-    const location = locations[Number(locationNode && locationNode.dataset.location)];
+    const entry = entryOfCard(card);
+    const location = locationOfCard(card);
+    const folders = (entry && entry.folders) || [card.dataset.folder];
     const hidden = button.dataset.hidden !== "1";
-    const payload = { folder: card.dataset.folder, hidden };
-    if (location && location.custom_path_id) payload.custom_path_id = location.custom_path_id;
-    if (location && location.lang_folder) payload.lang_folder = location.lang_folder;
+    const payload = locationPayload(location, folders);
+    payload.hidden = hidden;
     button.disabled = true;
     try {
       await apiFetch("/api/library/hide", {
@@ -378,15 +500,21 @@
   async function deleteTitle(button) {
     const card = button.closest(".lib-card");
     if (!card) return;
-    const locationNode = card.closest("[data-location]");
-    const location = locations[Number(locationNode && locationNode.dataset.location)];
-    const folder = card.dataset.folder;
-    const message = t("library.confirm_title", 'Really delete all of "{name}"?', { name: folder });
+    const entry = entryOfCard(card);
+    const location = locationOfCard(card);
+    const folders = (entry && entry.folders) || [card.dataset.folder];
+    const name = (entry && entry.title) || card.dataset.folder;
+    const suffix =
+      folders.length > 1
+        ? t("library.confirm_folders", " This removes {count} folders.", {
+            count: folders.length,
+          })
+        : "";
+    const message =
+      t("library.confirm_title", 'Really delete all of "{name}"?', { name }) + suffix;
     if (!window.confirm(message)) return;
 
-    const payload = { folder };
-    if (location && location.custom_path_id) payload.custom_path_id = location.custom_path_id;
-    if (location && location.lang_folder) payload.lang_folder = location.lang_folder;
+    const payload = locationPayload(location, folders);
     button.disabled = true;
     try {
       await apiFetch("/api/library/delete", {
@@ -400,6 +528,107 @@
     } catch (error) {
       button.disabled = false;
       showToast(error.message);
+    }
+  }
+
+  async function splitTitle(button) {
+    const card = button.closest(".lib-card");
+    if (!card) return;
+    const entry = entryOfCard(card);
+    const location = locationOfCard(card);
+    const folders = (entry && entry.folders) || [];
+    if (folders.length < 2) return;
+    const message = t(
+      "library.confirm_split",
+      "Split these {count} folders into separate series?",
+      { count: folders.length }
+    );
+    if (!window.confirm(message)) return;
+    button.disabled = true;
+    try {
+      await apiFetch("/api/library/split", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(locationPayload(location, folders)),
+      });
+      showToast(t("library.split_done", "Split"));
+      load();
+    } catch (error) {
+      button.disabled = false;
+      showToast(error.message);
+    }
+  }
+
+  function openMerge(button) {
+    const card = button.closest(".lib-card");
+    if (!card) return;
+    const entry = entryOfCard(card);
+    const location = locationOfCard(card);
+    if (!entry) return;
+    const locationIndex = Number(
+      card.closest("[data-location]") &&
+        card.closest("[data-location]").dataset.location
+    );
+    const other = (entriesByLocation[locationIndex] || []).filter(
+      (candidate) => candidate.group_key !== entry.group_key
+    );
+    if (!other.length) {
+      showToast(t("library.no_merge_targets", "No other titles in this location."));
+      return;
+    }
+    mergeContext = { entry, location, other };
+    const similar = new Set(entry.similar_folders || []);
+    const list = document.getElementById("mergeList");
+    list.innerHTML = other
+      .map((candidate) => {
+        const suggested = candidate.folders.some((folder) => similar.has(folder));
+        return `
+          <label class="lib-merge-option">
+            <input type="checkbox" value="${attr(candidate.folder)}" ${suggested ? "checked" : ""} />
+            <span class="lib-merge-copy">
+              <span class="lib-merge-title">${esc(candidate.title)}</span>
+              <span class="lib-merge-folders">${esc(candidate.folders.join(" · "))}</span>
+            </span>
+            ${suggested ? `<span class="lib-merge-tag">${esc(t("library.suggested", "Suggested"))}</span>` : ""}
+          </label>`;
+      })
+      .join("");
+    const title = document.getElementById("mergeTitle");
+    if (title) title.textContent = t("library.merge_title", "Merge titles");
+    openModal("mergeOverlay");
+  }
+
+  async function confirmMerge() {
+    if (!mergeContext) return;
+    const checked = Array.from(
+      document.querySelectorAll("#mergeList input[type=checkbox]:checked")
+    ).map((input) => input.value);
+    const selected = mergeContext.other.filter((candidate) =>
+      checked.includes(candidate.folder)
+    );
+    if (!selected.length) {
+      showToast(t("library.merge_choose", "Choose at least one title to merge."));
+      return;
+    }
+    const folders = [
+      ...mergeContext.entry.folders,
+      ...selected.flatMap((candidate) => candidate.folders),
+    ];
+    const button = document.getElementById("mergeConfirm");
+    if (button) button.disabled = true;
+    try {
+      await apiFetch("/api/library/merge", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(locationPayload(mergeContext.location, folders)),
+      });
+      closeModal("mergeOverlay");
+      showToast(t("library.merge_done", "Merged"));
+      load();
+    } catch (error) {
+      showToast(error.message);
+    } finally {
+      if (button) button.disabled = false;
     }
   }
 
@@ -427,6 +656,18 @@
       event.preventDefault();
       closeMenus();
       toggleHidden(action);
+      return;
+    }
+    if (name === "merge-title") {
+      event.preventDefault();
+      closeMenus();
+      openMerge(action);
+      return;
+    }
+    if (name === "split-title") {
+      event.preventDefault();
+      closeMenus();
+      splitTitle(action);
       return;
     }
     if (name === "delete-title") {
@@ -458,6 +699,9 @@
     },
     true
   );
+
+  const mergeConfirm = document.getElementById("mergeConfirm");
+  if (mergeConfirm) mergeConfirm.addEventListener("click", confirmMerge);
 
   if (refreshBtn) refreshBtn.addEventListener("click", load);
   if (showHiddenCheckbox) {

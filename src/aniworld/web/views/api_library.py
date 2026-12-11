@@ -16,6 +16,9 @@ def register(bp):
     bp.add_url_rule("/library/locations", view_func=library_locations)
     bp.add_url_rule("/library/titles", view_func=library_titles)
     bp.add_url_rule("/library/title", view_func=library_title)
+    bp.add_url_rule("/library/continue", view_func=library_continue)
+    bp.add_url_rule("/library/merge", view_func=merge_library_items, methods=["POST"])
+    bp.add_url_rule("/library/split", view_func=split_library_item, methods=["POST"])
     bp.add_url_rule("/library/delete", view_func=delete_library_item, methods=["POST"])
     bp.add_url_rule("/library/hide", view_func=hide_library_item, methods=["POST"])
     bp.add_url_rule("/library/meta", view_func=library_meta)
@@ -68,25 +71,81 @@ def library_title():
     folder = request.args.get("folder", "").strip()
     if not folder:
         return jsonify({"error": "folder is required"}), 400
+    folders = [folder] + [
+        name for name in request.args.getlist("group_folder") if name and name != folder
+    ]
     try:
-        return jsonify(library.read_title(folder, path_id, lang_folder))
+        return jsonify(
+            library.read_title(folder, path_id, lang_folder, folders=folders)
+        )
     except library.LibraryError as exc:
         return jsonify({"error": str(exc)}), 400
+
+
+def library_continue():
+    _guard()
+    path_id, lang_folder = _location_args()
+    return jsonify(
+        {
+            "items": library.continue_watching(
+                custom_path_id=path_id,
+                lang_folder=lang_folder,
+            )
+        }
+    )
+
+
+def _body_folders(data):
+    folders = data.get("folders")
+    if not isinstance(folders, list):
+        folder = data.get("folder")
+        folders = [folder] if folder else []
+    return [str(folder) for folder in folders if folder]
+
+
+def merge_library_items():
+    _guard()
+    data = request.get_json(silent=True) or {}
+    try:
+        key = library.merge_folders(
+            _body_folders(data),
+            custom_path_id=data.get("custom_path_id"),
+            lang_folder=data.get("lang_folder"),
+        )
+    except library.LibraryError as exc:
+        return jsonify({"error": str(exc)}), 400
+    return jsonify({"ok": True, "group_key": key})
+
+
+def split_library_item():
+    _guard()
+    data = request.get_json(silent=True) or {}
+    try:
+        count = library.split_folders(
+            _body_folders(data),
+            custom_path_id=data.get("custom_path_id"),
+            lang_folder=data.get("lang_folder"),
+        )
+    except library.LibraryError as exc:
+        return jsonify({"error": str(exc)}), 400
+    return jsonify({"ok": True, "split": count})
 
 
 def hide_library_item():
     _guard()
     data = request.get_json(silent=True) or {}
-    folder = data.get("folder", "")
-    if not folder:
+    folders = _body_folders(data)
+    if not folders:
         return jsonify({"error": "folder is required"}), 400
+    hidden = bool(data.get("hidden", True))
     try:
-        hidden = library.set_hidden(
-            folder,
-            data.get("hidden", True),
-            custom_path_id=data.get("custom_path_id"),
-            lang_folder=data.get("lang_folder"),
-        )
+        for folder in folders:
+            library.set_hidden(
+                folder,
+                hidden,
+                custom_path_id=data.get("custom_path_id"),
+                lang_folder=data.get("lang_folder"),
+            )
     except library.LibraryError as exc:
         return jsonify({"error": str(exc)}), 400
     return jsonify({"ok": True, "hidden": hidden})
@@ -95,20 +154,31 @@ def hide_library_item():
 def delete_library_item():
     _guard()
     data = request.get_json(silent=True) or {}
-    folder = data.get("folder", "")
-    if not folder:
+    folders = _body_folders(data)
+    if not folders:
         return jsonify({"error": "folder is required"}), 400
 
-    try:
-        deleted = library.delete(
-            folder,
-            season=data.get("season"),
-            episode=data.get("episode"),
-            custom_path_id=data.get("custom_path_id"),
-            lang_folder=data.get("lang_folder"),
-        )
-    except library.LibraryError as exc:
-        return jsonify({"error": str(exc)}), 400
+    season = data.get("season")
+    per_file = season is not None and (
+        data.get("episode") is not None or data.get("file")
+    )
+    targets = folders[:1] if per_file else folders
+    deleted = 0
+    error = None
+    for folder in targets:
+        try:
+            deleted += library.delete(
+                folder,
+                season=season,
+                episode=data.get("episode"),
+                custom_path_id=data.get("custom_path_id"),
+                lang_folder=data.get("lang_folder"),
+                file_name=data.get("file"),
+            )
+        except library.LibraryError as exc:
+            error = error or exc
+    if not deleted and error is not None:
+        return jsonify({"error": str(error)}), 400
     return jsonify({"ok": True, "deleted": deleted})
 
 
@@ -180,6 +250,7 @@ def library_play():
             data["episode"],
             custom_path_id=data.get("custom_path_id"),
             lang_folder=data.get("lang_folder"),
+            file_name=data.get("file"),
             **extra,
         )
     except library.LibraryError as exc:
@@ -363,7 +434,9 @@ def library_progress():
     episode = data.get("episode")
     position = data.get("position")
     if not folder or season is None or episode is None or position is None:
-        return jsonify({"error": "folder, season, episode and position are required"}), 400
+        return jsonify(
+            {"error": "folder, season, episode and position are required"}
+        ), 400
     try:
         episode_number = int(episode)
     except (TypeError, ValueError):

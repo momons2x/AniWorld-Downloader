@@ -3321,6 +3321,35 @@ details.advanced summary:hover {
   padding: 5px 12px;
 }
 body.discover-mode #genreBar { display: none !important; }
+.discover-source-badge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 1;
+  padding: 3px 7px;
+  border-radius: 6px;
+  background: var(--play-bg-hover);
+  color: var(--play-text);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+.discover-availability {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+.discover-availability-label {
+  padding: 3px 8px;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  color: var(--accent);
+  font-weight: 600;
+}
 .discover-modal .series-header { align-items: flex-start; }
 .discover-modal .control-row { flex-direction: column; align-items: stretch; gap: 6px; }
 .lib-card-score {

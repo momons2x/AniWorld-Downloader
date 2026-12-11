@@ -422,7 +422,10 @@
   document.addEventListener("click", (event) => {
     const discoverCard = event.target.closest("[data-anilist]");
     if (discoverCard && isDiscoverMode()) {
-      openDiscoverDetails(Number(discoverCard.dataset.anilist));
+      openDiscoverDetails(
+        Number(discoverCard.dataset.anilist),
+        discoverCard.dataset.reanime || ""
+      );
       return;
     }
     const card = event.target.closest(".poster-card");
@@ -1225,8 +1228,13 @@
       .filter(Boolean)
       .join(" · ");
     const subtitle = (item.genres || []).slice(0, 2).join(", ");
+    const reanime = item.reanime_id
+      ? `<span class="discover-source-badge">${esc(t("myanime.on_reanime", "Re:Anime"))}</span>`
+      : "";
     return `
-      <div class="poster-card" data-anilist="${item.anilist_id}">
+      <div class="poster-card" data-anilist="${item.anilist_id}"
+        data-reanime="${esc(item.reanime_id || "")}">
+        ${reanime}
         <img src="${esc(item.cover || "")}" alt="" loading="lazy" onerror="this.style.display='none'" />
         <div class="info">
           <div class="title" title="${esc(title)}">${esc(title)}</div>
@@ -1288,10 +1296,11 @@
   discoverMoreBtn.addEventListener("click", () => loadDiscover(false));
 
   /* ===== Discover details + provider bridge ===== */
-  function openDiscoverDetails(anilistId) {
+  function openDiscoverDetails(anilistId, reanimeId) {
     discoverBody.innerHTML = `<div class="empty-state">${t("common.loading", "Loading...")}</div>`;
     openModal("discoverOverlay");
-    apiFetch(`/api/discover/anime/${anilistId}`)
+    const query = reanimeId ? `?reanime_id=${encodeURIComponent(reanimeId)}` : "";
+    apiFetch(`/api/discover/anime/${anilistId}${query}`)
       .then((item) => renderDiscoverDetails(item))
       .catch((error) => {
         discoverBody.textContent = error.message;
@@ -1300,6 +1309,7 @@
 
   function renderDiscoverDetails(item) {
     const title = item.title || item.title_romaji || "";
+    const reanime = item.reanime || null;
     const metaLine = [
       item.year,
       item.format,
@@ -1312,6 +1322,28 @@
     const providers = Array.from(siteButtons)
       .filter((btn) => btn.dataset.site !== "local")
       .map((btn) => btn.dataset.site);
+    if (reanime && providers.includes("reanime")) {
+      providers.splice(providers.indexOf("reanime"), 1);
+      providers.unshift("reanime");
+    }
+    const availability = [];
+    if (reanime) {
+      availability.push(
+        `<span class="discover-availability-label">${esc(
+          t("myanime.available_reanime", "Available on Re:Anime")
+        )}</span>`
+      );
+      if (Number(reanime.subbed) > 0) {
+        availability.push(
+          `<span>${esc(`${reanime.subbed} ${t("myanime.subbed", "sub")}`)}</span>`
+        );
+      }
+      if (Number(reanime.dubbed) > 0) {
+        availability.push(
+          `<span>${esc(`${reanime.dubbed} ${t("myanime.dubbed", "dub")}`)}</span>`
+        );
+      }
+    }
     const locallyDownloaded = isDownloaded(title);
     discoverBody.innerHTML = `
       <div class="series-header">
@@ -1320,6 +1352,7 @@
           <h2>${esc(title)}</h2>
           <div class="series-genres">${esc((item.genres || []).join(", "))}</div>
           <div class="series-year">${esc(metaLine)}</div>
+          ${availability.length ? `<div class="discover-availability">${availability.join("")}</div>` : ""}
           <div class="series-desc">${esc(item.description || "")}</div>
         </div>
       </div>
@@ -1340,8 +1373,8 @@
       </div>`;
     const providerBtns = discoverBody.querySelectorAll("[data-provider]");
     let chosen = providerBtns.length ? providerBtns[0].dataset.provider : null;
-    providerBtns.forEach((btn, index) => {
-      btn.classList.toggle("active", index === 0);
+    providerBtns.forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.provider === chosen);
       btn.addEventListener("click", () => {
         providerBtns.forEach((item) => item.classList.remove("active"));
         btn.classList.add("active");
@@ -1362,6 +1395,11 @@
       const downloadBtn = discoverBody.querySelector("[data-discover-download]");
       downloadBtn.disabled = true;
       try {
+        if (chosen === "reanime" && reanime && reanime.url) {
+          closeModal("discoverOverlay");
+          await openSeries(reanime.url);
+          return;
+        }
         const data = await apiSend("/api/search", "POST", { keyword: title, site: chosen }, {
           timeoutMs: SCRAPE_TIMEOUT_MS
         });

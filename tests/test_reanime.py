@@ -3,6 +3,7 @@
 from aniworld.config import Audio, Subtitles
 from aniworld.models.common import ProviderData
 from aniworld.models.reanime import ReanimeEpisode, ReanimeSeries
+from aniworld.models.reanime import _api as reanime_api
 from aniworld.models.reanime._api import (
     anime_id_from_url,
     episode_from_url,
@@ -111,13 +112,29 @@ def _patch(monkeypatch):
     )
 
 
+def test_search_cards_carry_discovery_fields(monkeypatch):
+    monkeypatch.setattr(
+        reanime_api, "search_animes", lambda keyword, limit=5: [SEARCH_ITEM]
+    )
+
+    card = reanime_api.query_animes("student council", limit=5)[0]
+
+    assert card["anime_id"] == ANIME_ID
+    assert card["anilist_id"] == 191656
+    assert card["title_romaji"] == "Seitokai ni mo Ana wa Aru!"
+    assert card["year"] == 2026
+    assert card["genres"] == ["Comedy", "Ecchi", "Slice of Life"]
+    assert card["subbed"] == 5
+    assert card["dubbed"] == 1
+
+
 def test_url_helpers():
     assert anime_id_from_url(SERIES_URL) == ANIME_ID
     assert anime_id_from_url(EPISODE_URL) == ANIME_ID
     assert episode_from_url(EPISODE_URL) == 1
-    assert episode_url_for(ANIME_ID, "Even the Student Council Has Its Holes!", 3).endswith(
-        "?ep=3"
-    )
+    assert episode_url_for(
+        ANIME_ID, "Even the Student Council Has Its Holes!", 3
+    ).endswith("?ep=3")
 
 
 def test_parse_subtitles():

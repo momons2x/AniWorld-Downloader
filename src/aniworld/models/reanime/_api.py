@@ -25,8 +25,7 @@ def _resolve_devalue(array, value, depth=0):
         return [_resolve_devalue(array, item, depth + 1) for item in value]
     if isinstance(value, dict):
         return {
-            key: _resolve_devalue(array, item, depth + 1)
-            for key, item in value.items()
+            key: _resolve_devalue(array, item, depth + 1) for key, item in value.items()
         }
     return value
 
@@ -97,6 +96,17 @@ def _card(item):
         "title": title,
         "url": series_url_for(anime_id, title),
         "poster_url": cover.get("extra_large") or cover.get("large") or "",
+        "anime_id": anime_id,
+        "anilist_id": item.get("anilist_id"),
+        "mal_id": item.get("mal_id"),
+        "title_romaji": title_block.get("romaji") or "",
+        "year": item.get("season_year"),
+        "genres": item.get("genres") or [],
+        "episodes": item.get("episodes"),
+        "subbed": item.get("subbed"),
+        "dubbed": item.get("dubbed"),
+        "format": item.get("format") or "",
+        "status": item.get("status") or "",
     }
 
 

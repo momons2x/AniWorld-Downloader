@@ -1,4 +1,4 @@
-"""AniList-backed discovery endpoints for the My Anime tab."""
+"""Discovery endpoints for the My Anime tab (Re:Anime first, AniList fallback)."""
 
 from flask import jsonify, request
 
@@ -38,8 +38,9 @@ def discover_list():
 def discover_anime(anilist_id):
     if not library_enabled():
         return jsonify({"error": "Not found"}), 404
+    reanime_id = (request.args.get("reanime_id") or "").strip() or None
     try:
-        item = discover.get_anime(int(anilist_id))
+        item = discover.get_anime(int(anilist_id), reanime_id=reanime_id)
     except Exception as exc:
         logger.warning("Discover details failed: %s", exc)
         return jsonify({"error": f"Discovery failed: {exc}"}), 502

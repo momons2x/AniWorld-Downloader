@@ -216,3 +216,134 @@ def test_dub_episode_uses_dub_embed(monkeypatch):
 def test_series_url_for_and_episode_url_roundtrip():
     series_url = series_url_for(ANIME_ID, "Even the Student Council Has Its Holes!")
     assert series_url == SERIES_URL
+
+
+def test_series_metadata_falls_back_to_record(monkeypatch):
+    monkeypatch.setattr(
+        "aniworld.models.reanime.series.fetch_meta",
+        lambda anime_id: (_ for _ in ()).throw(RuntimeError("offline")),
+    )
+    record = {**RECORD, "episodes": 12, "subbed": 5, "dubbed": 1}
+    monkeypatch.setattr(
+        "aniworld.models.reanime.series.fetch_anime_record", lambda anime_id: record
+    )
+    monkeypatch.setattr(
+        "aniworld.models.reanime.series.search_exact", lambda keyword, anime_id: None
+    )
+
+    series = ReanimeSeries(SERIES_URL)
+
+    assert series.title == "Even the Student Council Has Its Holes!"
+    assert series.release_year == "2026"
+    assert series.genres == ["Comedy", "Ecchi"]
+    assert series.poster_url.endswith("/large.jpg")
+    assert series.imdb == "tt43650242"
+    assert series.episode_count == 12
+    assert series.episode_counts == {"raw": 12, "sub": 5, "dub": 1}
+    assert series.seasons[0].episode_count == 5
+
+
+def test_series_reads_nested_record_counts_and_external_ids(monkeypatch):
+    record = {
+        "title": RECORD["title"],
+        "episodeCounts": {"raw": 1180, "sub": 1180, "dub": 1159},
+        "externalIds": {"anilist": ["21"], "mal": ["21"], "imdb": ["tt0388629"]},
+        "seasonYear": 1999,
+        "coverUrl": "https://cdn.example/one-piece.jpg",
+    }
+    monkeypatch.setattr(
+        "aniworld.models.reanime.series.fetch_meta", lambda anime_id: {}
+    )
+    monkeypatch.setattr(
+        "aniworld.models.reanime.series.fetch_anime_record", lambda anime_id: record
+    )
+    monkeypatch.setattr(
+        "aniworld.models.reanime.series.search_exact", lambda keyword, anime_id: None
+    )
+
+    series = ReanimeSeries(SERIES_URL)
+
+    assert series.anilist_id == "21"
+    assert series.mal_id == "21"
+    assert series.imdb == "tt0388629"
+    assert series.release_year == "1999"
+    assert series.poster_url == "https://cdn.example/one-piece.jpg"
+    assert series.episode_count == 1180
+    assert series.episode_counts == {"raw": 1180, "sub": 1180, "dub": 1159}
+
+
+def test_season_uses_largest_available_language_count(monkeypatch):
+    _patch(monkeypatch)
+    item = {**SEARCH_ITEM, "subbed": 5, "dubbed": 7}
+    monkeypatch.setattr(
+        "aniworld.models.reanime.series.search_exact", lambda keyword, anime_id: item
+    )
+
+    season = ReanimeSeries(SERIES_URL).seasons[0]
+
+    assert season.episode_count == 7
+    assert [episode.language for episode in season.episodes] == [
+        "English Sub",
+        "English Sub",
+        "English Sub",
+        "English Sub",
+        "English Sub",
+        "English Dub",
+        "English Dub",
+    ]
+    assert season.episode_languages[1] == ("English Sub", "English Dub")
+    assert season.episode_languages[5] == ("English Sub", "English Dub")
+    assert season.episode_languages[6] == ("English Dub",)
+
+
+def test_season_unknown_counts_defer_language_detection(monkeypatch):
+    _patch(monkeypatch)
+    item = {**SEARCH_ITEM, "subbed": None, "dubbed": None}
+    monkeypatch.setattr(
+        "aniworld.models.reanime.series.search_exact", lambda keyword, anime_id: item
+    )
+
+    season = ReanimeSeries(SERIES_URL).seasons[0]
+
+    assert season.episode_count == 12
+    assert season.episode_languages == {}
+    assert season.episodes[0].language == "English Sub"
+
+
+def test_record_normalization_flattens_counts_and_ids():
+    record = reanime_api._normalize_record(
+        {
+            "id": "one-piece-xamk74",
+            "episodeCounts": {"raw": 1180, "sub": 1180, "dub": 1159},
+            "externalIds": {"anilist": ["21"], "mal": ["21"], "imdb": ["tt0388629"]},
+        }
+    )
+
+    assert record["anilist_id"] == "21"
+    assert record["mal_id"] == "21"
+    assert record["imdb_id"] == "tt0388629"
+    assert record["episodes"] == 1180
+    assert record["subbed"] == 1180
+    assert record["dubbed"] == 1159
+
+
+def test_web_series_episode_rows_for_reanime(monkeypatch, client):
+    _patch(monkeypatch)
+
+    seasons = client.get(f"/api/seasons?url={SERIES_URL}").get_json()["seasons"]
+    assert seasons == [
+        {
+            "url": SERIES_URL,
+            "season_number": 1,
+            "episode_count": 5,
+            "are_movies": False,
+        }
+    ]
+
+    response = client.get(f"/api/episodes?url={SERIES_URL}&series_url={SERIES_URL}")
+    assert response.status_code == 200
+    rows = response.get_json()["episodes"]
+    assert [row["episode_number"] for row in rows] == [1, 2, 3, 4, 5]
+    assert rows[0]["available_languages"] == ["English Sub", "English Dub"]
+    assert rows[1]["available_languages"] == ["English Sub"]
+    assert rows[0]["title_en"].endswith("Episode 1")

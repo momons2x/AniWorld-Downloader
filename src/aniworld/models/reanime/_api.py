@@ -155,7 +155,7 @@ def fetch_trending_animes(limit=24):
 
 
 def search_exact(keyword, anime_id):
-    for item in search_animes(keyword):
+    for item in search_animes(keyword, limit=24):
         if item.get("anime_id") == anime_id:
             return item
     return None
@@ -192,6 +192,33 @@ def parse_subtitles(html):
     return entries
 
 
+def _normalize_record(record):
+    """Flatten the record fields newer Re:Anime pages expose."""
+    record = dict(record)
+    external = record.get("externalIds") or record.get("external_ids") or {}
+    if isinstance(external, dict):
+        for key, field in (
+            ("anilist", "anilist_id"),
+            ("mal", "mal_id"),
+            ("imdb", "imdb_id"),
+        ):
+            value = external.get(key)
+            if isinstance(value, list) and value:
+                value = value[0]
+            if value and not record.get(field):
+                record[field] = value
+    counts = record.get("episodeCounts") or record.get("episode_counts")
+    if isinstance(counts, dict):
+        for field, key in (
+            ("episodes", "raw"),
+            ("subbed", "sub"),
+            ("dubbed", "dub"),
+        ):
+            if record.get(field) is None and counts.get(key) is not None:
+                record[field] = counts[key]
+    return record
+
+
 def fetch_anime_record(anime_id):
     """The full anime record from the series page's SvelteKit data endpoint."""
     response = GLOBAL_SESSION.get(
@@ -219,11 +246,16 @@ def fetch_anime_record(anime_id):
             if not data:
                 continue
             for value in data:
-                if not isinstance(value, dict) or "anime_id" not in value:
+                if not isinstance(value, dict):
+                    continue
+                if "anime_id" not in value and "id" not in value:
                     continue
                 record = _resolve_devalue(data, value)
-                if isinstance(record, dict) and str(record.get("anime_id")) == anime_id:
-                    return record
+                if not isinstance(record, dict):
+                    continue
+                record_id = record.get("anime_id") or record.get("id")
+                if str(record_id) == anime_id:
+                    return _normalize_record(record)
     return {}
 
 

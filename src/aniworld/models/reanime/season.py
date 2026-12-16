@@ -40,7 +40,7 @@ class ReanimeSeason:
 
     @property
     def episode_languages(self):
-        counts = self.series.episode_counts
+        counts = self.series.episode_counts or {}
 
         def _count(key):
             try:
@@ -50,10 +50,15 @@ class ReanimeSeason:
 
         sub_count = _count("sub")
         dub_count = _count("dub")
+        if counts.get("sub") is None and counts.get("dub") is None:
+            return {}
+        if not sub_count and not dub_count:
+            return {}
+
         languages = {}
         for item in self.episodes:
             available = []
-            if item.episode_number <= sub_count or not counts:
+            if item.episode_number <= sub_count:
                 available.append("English Sub")
             if item.episode_number <= dub_count:
                 available.append("English Dub")
@@ -66,7 +71,7 @@ class ReanimeSeason:
         from .episode import ENGLISH_DUB, ENGLISH_SUB, ReanimeEpisode
 
         planned = self.series.episode_count
-        counts = self.series.episode_counts
+        counts = self.series.episode_counts or {}
 
         def _count(key):
             try:
@@ -76,15 +81,19 @@ class ReanimeSeason:
 
         sub_count = _count("sub")
         dub_count = _count("dub")
-        total = sub_count or dub_count or planned
+        if counts.get("sub") is not None or counts.get("dub") is not None:
+            total = max(sub_count, dub_count)
+        else:
+            total = 0
+        total = total or planned
 
         anime_id = self.series.anime_id
-        title = self.series.title
-        title_slug = title or "anime"
+        title = self.series.title or self.series.anime_id or "anime"
+        title_slug = title
         episodes = []
         for number in range(1, total + 1):
             language = ENGLISH_SUB
-            if number > sub_count and dub_count > 0:
+            if dub_count > 0 and (sub_count == 0 or number > sub_count):
                 language = ENGLISH_DUB
             episodes.append(
                 ReanimeEpisode(

@@ -20,6 +20,63 @@ def _clean_text(value):
     return unescape(re.sub(r"\s+", " ", text)).strip()
 
 
+def _safe_mapping(fetch, *args):
+    try:
+        value = fetch(*args)
+    except Exception:
+        return {}
+    return value if isinstance(value, dict) else {}
+
+
+def _title_text(source):
+    title = source.get("title") if isinstance(source, dict) else None
+    if not isinstance(title, dict):
+        return ""
+    return (
+        title.get("english")
+        or title.get("romaji")
+        or title.get("native")
+        or title.get("user_preferred")
+        or ""
+    ).strip()
+
+
+def _cover_url(source):
+    cover = source.get("cover_image") if isinstance(source, dict) else None
+    if isinstance(cover, str) and cover:
+        return cover
+    if isinstance(cover, dict):
+        url = cover.get("extra_large") or cover.get("large") or cover.get("medium")
+        if url:
+            return url
+    return (
+        source.get("coverUrl") or source.get("cover_url") or ""
+        if isinstance(source, dict)
+        else ""
+    )
+
+
+def _external_id(source, key):
+    if not isinstance(source, dict):
+        return None
+    external = source.get("externalIds") or source.get("external_ids") or {}
+    if not isinstance(external, dict):
+        return None
+    value = external.get(key)
+    if isinstance(value, list) and value:
+        value = value[0]
+    return value
+
+
+def _count(value):
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
 class ReanimeSeries:
     """A Re:Anime series entry (their own /anime/<id> pages)."""
 
@@ -53,41 +110,55 @@ class ReanimeSeries:
     @property
     def _meta(self):
         if self.__meta is None:
-            self.__meta = fetch_meta(self.anime_id)
+            self.__meta = _safe_mapping(fetch_meta, self.anime_id)
         return self.__meta
 
     @property
     def _record(self):
         if self.__record is None:
-            self.__record = fetch_anime_record(self.anime_id)
+            self.__record = _safe_mapping(fetch_anime_record, self.anime_id)
         return self.__record
 
     @property
     def anilist_id(self):
         if self.__anilist_id is None:
-            self.__anilist_id = (self._search or {}).get("anilist_id")
+            self.__anilist_id = (
+                (self._search or {}).get("anilist_id")
+                or self._record.get("anilist_id")
+                or self._meta.get("anilist_id")
+                or _external_id(self._record, "anilist")
+                or _external_id(self._meta, "anilist")
+            )
         return self.__anilist_id
 
     @property
     def mal_id(self):
         if self.__mal_id is None:
-            self.__mal_id = (self._search or {}).get("mal_id")
+            self.__mal_id = (
+                (self._search or {}).get("mal_id")
+                or self._record.get("mal_id")
+                or self._meta.get("mal_id")
+                or _external_id(self._record, "mal")
+                or _external_id(self._meta, "mal")
+            )
         return self.__mal_id
 
     @property
     def _search(self):
         if self.__search is None:
             title = self.title
-            self.__search = search_exact(title, self.anime_id) if title else None
+            if not title:
+                return None
+            try:
+                self.__search = search_exact(title, self.anime_id)
+            except Exception:
+                self.__search = None
         return self.__search
 
     @property
     def title(self):
         if self.__title is None:
-            title = self._meta.get("title") or {}
-            self.__title = (
-                title.get("english") or title.get("romaji") or ""
-            ).strip()
+            self.__title = _title_text(self._meta) or _title_text(self._record)
         return self.__title
 
     @property
@@ -97,62 +168,92 @@ class ReanimeSeries:
     @property
     def description(self):
         if self.__description is None:
-            record = self._record
             self.__description = _clean_text(
-                record.get("description") or self._meta.get("description") or ""
+                self._record.get("description") or self._meta.get("description") or ""
             )
         return self.__description
 
     @property
     def genres(self):
         if self.__genres is None:
+            genres = (
+                (self._search or {}).get("genres")
+                or self._record.get("genres")
+                or self._meta.get("genres")
+                or []
+            )
             self.__genres = [
-                genre
-                for genre in (self._search or {}).get("genres") or []
-                if isinstance(genre, str) and genre.strip()
+                genre for genre in genres if isinstance(genre, str) and genre.strip()
             ]
         return self.__genres
 
     @property
     def release_year(self):
         if self.__release_year is None:
-            year = (self._search or {}).get("season_year") or (
-                self._meta or {}
-            ).get("season_year")
+            year = (
+                (self._search or {}).get("season_year")
+                or self._meta.get("season_year")
+                or self._record.get("season_year")
+                or self._record.get("seasonYear")
+            )
             self.__release_year = str(year) if year else ""
         return self.__release_year
 
     @property
     def poster_url(self):
         if self.__poster_url is None:
-            cover = (self._search or {}).get("cover_image") or {}
             self.__poster_url = (
-                cover.get("extra_large") or cover.get("large") or ""
+                _cover_url(self._search or {})
+                or _cover_url(self._meta)
+                or _cover_url(self._record)
             )
         return self.__poster_url
 
     @property
     def imdb(self):
         if self.__imdb is None:
-            external = (self._search or {}).get("external_ids") or {}
-            imdb = external.get("imdb")
-            if isinstance(imdb, list) and imdb:
-                imdb = imdb[0]
-            self.__imdb = imdb or (self._record or {}).get("imdb_id")
+            self.__imdb = (
+                _external_id(self._search or {}, "imdb")
+                or self._record.get("imdb_id")
+                or self._meta.get("imdb_id")
+                or _external_id(self._record, "imdb")
+                or _external_id(self._meta, "imdb")
+            )
         return self.__imdb
 
     @property
     def episode_count(self):
-        count = (self._search or {}).get("episodes")
-        return int(count or 0)
+        return int(self.episode_counts.get("raw") or 0)
 
     @property
     def episode_counts(self):
-        item = self._search or {}
+        sources = [self._search or {}, self._meta, self._record]
+        nested = []
+        for source in sources:
+            counts = source.get("episodeCounts") or source.get("episode_counts")
+            if isinstance(counts, dict):
+                nested.append(counts)
+
+        def pick(key, *fallbacks):
+            for source in sources:
+                value = _count(source.get(key))
+                if value is not None:
+                    return value
+            for counts in nested:
+                value = _count(counts.get(key))
+                if value is not None:
+                    return value
+            for fallback in fallbacks:
+                for source in sources:
+                    value = _count(source.get(fallback))
+                    if value is not None:
+                        return value
+            return None
+
         return {
-            "raw": item.get("episodes"),
-            "sub": item.get("subbed"),
-            "dub": item.get("dubbed"),
+            "raw": pick("raw", "episodes", "episodeCount"),
+            "sub": pick("sub", "subbed"),
+            "dub": pick("dub", "dubbed"),
         }
 
     @property

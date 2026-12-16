@@ -3640,6 +3640,80 @@ body.discover-mode #genreBar { display: none !important; }
 .watch-player.is-playing .wp-center,
 .watch-player.is-idle .wp-center { opacity: 0; pointer-events: none; }
 
+.wp-buffering {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 5;
+  transform: translate(-50%, -50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: var(--player-scrim);
+  color: var(--player-fg);
+  font-size: 0.82rem;
+  font-weight: 600;
+  pointer-events: none;
+  backdrop-filter: blur(4px);
+}
+.wp-spinner {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: wp-spin 0.8s linear infinite;
+}
+@keyframes wp-spin {
+  to { transform: rotate(360deg); }
+}
+
+.wp-help span {
+  font-size: 0.95rem;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.wp-shortcuts { width: 300px; }
+.wp-shortcuts-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 2px 4px 4px;
+}
+.wp-shortcut {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  color: var(--player-fg-soft);
+  font-size: 0.78rem;
+}
+.wp-shortcut:hover { background: var(--player-hover); }
+.wp-keys {
+  display: flex;
+  flex: none;
+  gap: 3px;
+}
+.wp-shortcuts kbd {
+  min-width: 20px;
+  padding: 2px 5px;
+  border: 1px solid var(--player-menu-border);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  background: var(--player-menu-bg);
+  color: var(--player-fg);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.68rem;
+  line-height: 1.2;
+  text-align: center;
+}
+
 .wp-menu {
   position: absolute;
   right: 12px;

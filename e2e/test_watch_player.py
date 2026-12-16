@@ -324,3 +324,52 @@ def test_jassub_failure_falls_back_to_native_vtt(page, live_server):
     state = cue_state(page)
     assert state["mode"] == "showing"
     assert state["count"] >= 4
+
+
+def test_shortcuts_buffering_and_next_episode_controls(page, live_server):
+    open_episode(page, live_server, media.ASS_EPISODE)
+    shell = page.locator("#watchPlayerShell")
+    shell.focus()
+
+    page.keyboard.press("Shift+/")
+    shortcuts = page.locator("#wpMenuShortcuts")
+    shortcuts.wait_for(state="visible", timeout=TIMEOUT)
+    assert "Seek 5 seconds" in shortcuts.inner_text()
+    assert "Next episode" in shortcuts.inner_text()
+    page.keyboard.press("Escape")
+    shortcuts.wait_for(state="hidden", timeout=TIMEOUT)
+
+    assert (
+        page.evaluate(
+            """() => {
+          const video = document.getElementById('watchPlayer');
+          video.dispatchEvent(new Event('waiting'));
+          return document.getElementById('wpBuffering').hidden;
+        }"""
+        )
+        is False
+    )
+    assert (
+        page.evaluate(
+            """() => {
+          document.getElementById('watchPlayer').dispatchEvent(
+            new Event('playing')
+          );
+          return document.getElementById('wpBuffering').hidden;
+        }"""
+        )
+        is True
+    )
+
+    assert page.locator("#wpNext").is_visible()
+    shell.focus()
+    page.keyboard.press("n")
+    page.wait_for_function(
+        """(episode) => {
+          const video = document.getElementById('watchPlayer');
+          return video.dataset.episode === episode;
+        }""",
+        arg=str(media.VTT_EPISODE),
+        timeout=TIMEOUT,
+    )
+    assert page.locator("#wpNext").is_hidden()

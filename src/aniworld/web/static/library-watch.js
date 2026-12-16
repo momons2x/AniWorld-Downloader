@@ -40,11 +40,15 @@
   const seekThumb = document.getElementById("wpSeekThumb");
   const seekTip = document.getElementById("wpSeekTip");
   const ccBtn = document.getElementById("wpCc");
+  const nextBtn = document.getElementById("wpNext");
+  const helpBtn = document.getElementById("wpHelp");
   const settingsBtn = document.getElementById("wpSettings");
   const pipBtn = document.getElementById("wpPip");
   const fullBtn = document.getElementById("wpFull");
   const subsMenu = document.getElementById("wpMenuSubs");
   const settingsMenu = document.getElementById("wpMenuSettings");
+  const shortcutsMenu = document.getElementById("wpMenuShortcuts");
+  const bufferingEl = document.getElementById("wpBuffering");
   const subsList = document.getElementById("wpSubsList");
   const subsSizeEl = document.getElementById("wpSubsSize");
   const subsBgEl = document.getElementById("wpSubsBg");
@@ -179,8 +183,14 @@
     });
   }
 
+  function setBuffering(active) {
+    if (!bufferingEl) return;
+    bufferingEl.hidden = !active;
+  }
+
   /* Error inside the live status region, optionally with a retry action. */
   function showStatus(message, onRetry) {
+    setBuffering(false);
     status.hidden = false;
     status.textContent = message;
     if (!onRetry) return;
@@ -876,11 +886,19 @@
         streamJob = null;
         streamingCache = false;
         cancelBtn.hidden = true;
-        status.hidden = false;
-        status.textContent = state.error || t(
+        const message = state.error || t(
           "library.cancelled",
           "Preparation cancelled."
         );
+        const item = flatEpisodes[currentIndex];
+        if (state.status === "error" && item) {
+          showStatus(message, () =>
+            play(item.season, item.episode, currentIndex)
+          );
+        } else {
+          status.hidden = false;
+          status.textContent = message;
+        }
         return;
       }
       if (state.status === "ready") {
@@ -924,6 +942,7 @@
 
   function attachStream(payload, options) {
     options = options || {};
+    setBuffering(false);
     lastPayload = payload;
     streamJob = payload.job || null;
     streamingCache = !!payload.job;
@@ -958,13 +977,30 @@
     }
   }
 
+  function nextEpisode() {
+    if (currentIndex < 0) return null;
+    return (
+      flatEpisodes
+        .slice(currentIndex + 1)
+        .find((item) => item.is_video) || null
+    );
+  }
+
+  function playNext() {
+    const next = nextEpisode();
+    if (next) play(next.season, next.episode, flatEpisodes.indexOf(next));
+  }
+
+  function updateNextButton() {
+    if (!nextBtn) return;
+    nextBtn.hidden = !nextEpisode();
+  }
+
   function prewarmNext() {
     const key = `${video.dataset.season || ""}:${video.dataset.episode || ""}`;
     if (prewarmed.has(key)) return;
     prewarmed.add(key);
-    const next = flatEpisodes
-      .slice(currentIndex + 1)
-      .find((item) => item.is_video);
+    const next = nextEpisode();
     if (!next) return;
     const audio = preferredAudio();
     apiSend("/api/library/play", "POST", {
@@ -1014,8 +1050,16 @@
   }
 
   video.addEventListener("canplay", tryAutoPlay);
+  video.addEventListener("canplay", () => setBuffering(false));
+  video.addEventListener("waiting", () => {
+    if (video.src && !video.ended) setBuffering(true);
+  });
+  video.addEventListener("stalled", () => {
+    if (video.src && !video.ended && !video.paused) setBuffering(true);
+  });
   video.addEventListener("playing", () => {
     autoPlayPending = false;
+    setBuffering(false);
     status.hidden = true;
   });
 
@@ -1040,7 +1084,10 @@
   video.addEventListener("timeupdate", () => {
     if (!video.paused && !video.ended) savePosition(false);
   });
-  video.addEventListener("pause", () => savePosition(true));
+  video.addEventListener("pause", () => {
+    setBuffering(false);
+    savePosition(true);
+  });
   window.addEventListener("pagehide", () => savePosition(true, true));
   video.addEventListener("ended", () => {
     if (streamJob) return; // the cache is still growing; not a real ending
@@ -1078,14 +1125,28 @@
       );
       return; // watchJob reattaches once the file is complete
     }
-    if (!lastPayload || retriedTranscode || lastPayload.mode === "transcode") {
-      if (lastPayload) {
+    if (!lastPayload) return;
+    if (retriedTranscode || lastPayload.mode === "transcode") {
+      const message = t(
+        "library.play_failed",
+        "This video could not be played."
+      );
+      const failed = flatEpisodes[currentIndex];
+      if (!failed) {
         status.hidden = false;
-        status.textContent = t(
-          "library.play_failed",
-          "This video could not be played."
-        );
+        status.textContent = message;
+        return;
       }
+      showStatus(message, () => {
+        retriedTranscode = false;
+        const item = flatEpisodes[currentIndex];
+        if (!item) return;
+        const resume = video.currentTime > 0 ? video.currentTime : undefined;
+        play(item.season, item.episode, currentIndex, {
+          forceTranscode: true,
+          resume,
+        });
+      });
       return;
     }
     retriedTranscode = true;
@@ -1178,6 +1239,7 @@
     });
     const active = episodesEl.querySelector(".watch-ep.active");
     if (active) active.scrollIntoView({ block: "nearest" });
+    updateNextButton();
   }
 
   function renderEpisodes() {
@@ -1192,6 +1254,7 @@
       );
     }
     countEl.textContent = visible.length;
+    updateNextButton();
 
     if (!visible.length) {
       episodesEl.innerHTML = `<div class="empty-state">${esc(t("library.no_episodes", "No episodes found."))}</div>`;
@@ -1552,6 +1615,10 @@
       seekInput.value = String(Math.round(pct * 10));
       curEl.textContent = fmtTime(current);
     }
+    seekInput.setAttribute(
+      "aria-valuetext",
+      `${fmtTime(current)} / ${fmtTime(duration)}`
+    );
     durEl.textContent = fmtTime(duration);
     updateBuffer();
   }
@@ -1685,8 +1752,10 @@
     menuOpen = null;
     subsMenu.hidden = true;
     settingsMenu.hidden = true;
+    shortcutsMenu.hidden = true;
     ccBtn.setAttribute("aria-expanded", "false");
     settingsBtn.setAttribute("aria-expanded", "false");
+    helpBtn.setAttribute("aria-expanded", "false");
     shell.classList.remove("menu-open");
     poke();
   }
@@ -1861,6 +1930,11 @@
       renderSkipMenu();
       toggleMenu(settingsMenu, settingsBtn);
     });
+    nextBtn.addEventListener("click", playNext);
+    helpBtn.addEventListener("click", (event) => {
+      event.stopPropagation();
+      toggleMenu(shortcutsMenu, helpBtn);
+    });
     pipBtn.addEventListener("click", togglePip);
     fullBtn.addEventListener("click", toggleFullscreen);
     skipBtn.addEventListener("click", () => {
@@ -1909,6 +1983,11 @@
           event.preventDefault();
           return;
         }
+      }
+      if (key === "?" || key === "/") {
+        toggleMenu(shortcutsMenu, helpBtn);
+        event.preventDefault();
+        return;
       }
       if (tag === "button") return;
       switch (key) {
@@ -1959,6 +2038,11 @@
           cycleSubtitles();
           event.preventDefault();
           break;
+        case "n":
+        case "N":
+          playNext();
+          event.preventDefault();
+          break;
         case "[":
           shiftSubsDelay(-0.1);
           event.preventDefault();
@@ -1986,11 +2070,9 @@
   });
 
   video.addEventListener("ended", () => {
+    setBuffering(false);
     if (streamJob || !autoNext.checked) return;
-    const next = flatEpisodes
-      .slice(currentIndex + 1)
-      .find((item) => item.is_video);
-    if (next) play(next.season, next.episode, flatEpisodes.indexOf(next));
+    playNext();
   });
 
   deleteTitle.addEventListener("click", async () => {

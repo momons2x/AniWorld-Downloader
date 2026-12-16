@@ -20,6 +20,11 @@
             <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>
           </button>
 
+          <div class="wp-buffering" id="wpBuffering" role="status" aria-live="polite" hidden>
+            <span class="wp-spinner" aria-hidden="true"></span>
+            <span data-i18n="player.buffering">Buffering...</span>
+          </div>
+
           <div class="wp-controls" id="wpControls">
             <div class="wp-seek" id="wpSeek">
               <div class="wp-seek-track"></div>
@@ -31,13 +36,13 @@
               <div class="wp-tip" id="wpSeekTip" hidden>0:00</div>
             </div>
             <div class="wp-bar">
-              <button class="wp-btn wp-play" id="wpPlay" type="button" aria-label="Play" data-i18n-title="player.play" title="Play">
+              <button class="wp-btn wp-play" id="wpPlay" type="button" aria-label="Play" aria-keyshortcuts="Space K" data-i18n-title="player.play" title="Play">
                 <svg class="icon-play" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>
                 <svg class="icon-pause" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 5h4v14H6zM14 5h4v14h-4z" /></svg>
               </button>
 
               <div class="wp-volume">
-                <button class="wp-btn wp-mute" id="wpMute" type="button" aria-label="Mute" data-i18n-title="player.mute" title="Mute">
+                <button class="wp-btn wp-mute" id="wpMute" type="button" aria-label="Mute" aria-keyshortcuts="M" data-i18n-title="player.mute" title="Mute">
                   <svg class="icon-vol-on" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                     <path d="M4 9v6h4l5 4V5L8 9H4z" />
                     <path d="M16.5 8.5a5 5 0 0 1 0 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
@@ -54,7 +59,11 @@
               <span class="wp-time"><span id="wpCur">0:00</span><span class="wp-time-sep">/</span><span id="wpDur">0:00</span></span>
               <span class="wp-spacer"></span>
 
-              <button class="wp-btn wp-cc" id="wpCc" type="button" aria-label="Subtitles" data-i18n-title="player.subtitles" title="Subtitles" aria-haspopup="menu" aria-expanded="false" hidden>CC</button>
+              <button class="wp-btn wp-next" id="wpNext" type="button" aria-label="Next episode" aria-keyshortcuts="N" data-i18n-title="player.next_episode" title="Next episode" hidden>
+                <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 5v14l8-7-8-7zm10 0h2v14h-2z" /></svg>
+              </button>
+              <button class="wp-btn wp-cc" id="wpCc" type="button" aria-label="Subtitles" data-i18n-title="player.subtitles" title="Subtitles" aria-haspopup="menu" aria-expanded="false" aria-keyshortcuts="C" hidden>CC</button>
+              <button class="wp-btn wp-help" id="wpHelp" type="button" aria-label="Keyboard shortcuts" aria-haspopup="dialog" aria-expanded="false" aria-keyshortcuts="?" data-i18n-title="player.shortcuts" title="Keyboard shortcuts"><span aria-hidden="true">?</span></button>
               <button class="wp-btn" id="wpSettings" type="button" aria-label="Settings" data-i18n-title="player.settings" title="Settings" aria-haspopup="menu" aria-expanded="false">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <circle cx="12" cy="12" r="3" />
@@ -67,7 +76,7 @@
                   <rect x="12" y="12" width="7" height="5" rx="1" />
                 </svg>
               </button>
-              <button class="wp-btn wp-full" id="wpFull" type="button" aria-label="Fullscreen" data-i18n-title="player.fullscreen" title="Fullscreen">
+              <button class="wp-btn wp-full" id="wpFull" type="button" aria-label="Fullscreen" aria-keyshortcuts="F" data-i18n-title="player.fullscreen" title="Fullscreen">
                 <svg class="icon-full" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M8 3H5a2 2 0 0 0-2 2v3M16 3h3a2 2 0 0 1 2 2v3M8 21H5a2 2 0 0 1-2-2v-3M16 21h3a2 2 0 0 0 2-2v-3" />
                 </svg>
@@ -111,6 +120,22 @@
             </div>
             <div class="wp-menu-sep"></div>
             <div class="wp-menu-list" id="wpSkipPrefList"></div>
+          </div>
+
+          <div class="wp-menu wp-shortcuts" id="wpMenuShortcuts" role="dialog" aria-modal="false" aria-labelledby="wpShortcutsTitle" hidden>
+            <div class="wp-menu-head" id="wpShortcutsTitle" data-i18n="player.shortcuts">Keyboard shortcuts</div>
+            <div class="wp-shortcuts-list">
+              <div class="wp-shortcut"><span data-i18n="player.shortcut_play">Play / pause</span><span class="wp-keys"><kbd>Space</kbd><kbd>K</kbd></span></div>
+              <div class="wp-shortcut"><span data-i18n="player.shortcut_seek">Seek 5 seconds</span><span class="wp-keys"><kbd>&larr;</kbd><kbd>&rarr;</kbd></span></div>
+              <div class="wp-shortcut"><span data-i18n="player.shortcut_seek_long">Seek 10 seconds</span><span class="wp-keys"><kbd>J</kbd><kbd>L</kbd></span></div>
+              <div class="wp-shortcut"><span data-i18n="player.shortcut_volume">Volume</span><span class="wp-keys"><kbd>&uarr;</kbd><kbd>&darr;</kbd></span></div>
+              <div class="wp-shortcut"><span data-i18n="player.shortcut_mute">Mute</span><span class="wp-keys"><kbd>M</kbd></span></div>
+              <div class="wp-shortcut"><span data-i18n="player.shortcut_fullscreen">Fullscreen</span><span class="wp-keys"><kbd>F</kbd></span></div>
+              <div class="wp-shortcut"><span data-i18n="player.shortcut_subtitles">Subtitles</span><span class="wp-keys"><kbd>C</kbd></span></div>
+              <div class="wp-shortcut"><span data-i18n="player.shortcut_subtitle_delay">Subtitle delay</span><span class="wp-keys"><kbd>[</kbd><kbd>]</kbd></span></div>
+              <div class="wp-shortcut"><span data-i18n="player.shortcut_next">Next episode</span><span class="wp-keys"><kbd>N</kbd></span></div>
+              <div class="wp-shortcut"><span data-i18n="player.shortcut_help">Shortcut help</span><span class="wp-keys"><kbd>?</kbd></span></div>
+            </div>
           </div>
 
           <div class="player-status" id="watchStatus" role="status" aria-live="polite" hidden>Preparing video, this can take a moment...</div>

@@ -4,100 +4,36 @@
 <div class="container">
   <h1 data-i18n="index.heading">AniWorld Downloader</h1>
 
-  <div class="segmented" id="siteSwitch">
-    <div class="segmented-track" id="segmentedTrack">
-      <div class="segmented-thumb" id="segmentedThumb"></div>
-      {# Every site can be switched off in the settings. The first one still
-      standing is the one the page opens on, see home.js. #}
-    {% if sites.nineanime %}
-    <button class="segmented-btn" data-site="nineanime">9anime</button>
-    {% endif %}
-    {% if sites.miruro %}
-    <button class="segmented-btn" data-site="miruro">Miruro</button>
-    {% endif %}
-    {% if sites.reanime %}
-    <button class="segmented-btn" data-site="reanime">Re:Anime</button>
-    {% endif %}
-      <button class="segmented-btn" data-site="local">My Anime</button>
-    </div>
-  </div>
-
   <div class="search-bar">
-    <sakuga-input id="searchInput" placeholder="Search..." autofocus></sakuga-input>
+    <sakuga-input id="searchInput" placeholder="Search anime..." autofocus></sakuga-input>
     <sakuga-button id="searchBtn" data-i18n="index.search">Search</sakuga-button>
-    <sakuga-button id="randomBtn" variant="secondary" data-i18n="index.random">Random</sakuga-button>
   </div>
 
-  <div class="my-anime-mode" id="myAnimeMode" hidden>
-    <div class="genre-list" id="myAnimeModeList">
-      <button type="button" class="genre-chip" data-mode="library" data-i18n="myanime.library">Library</button>
-      <button type="button" class="genre-chip" data-mode="discover" data-i18n="myanime.discover">Discover</button>
+  <div class="discover-controls" id="discoverControls">
+    <div class="discover-row">
+      <span class="discover-label" data-i18n="myanime.list_filter">List</span>
+      <div class="genre-list discover-kinds" id="discoverKindList" role="list">
+        <button type="button" class="genre-chip" data-kind="trending" data-i18n="myanime.trending">Trending</button>
+        <button type="button" class="genre-chip" data-kind="latest" data-i18n="myanime.latest">Latest</button>
+        <button type="button" class="genre-chip" data-kind="season" data-i18n="myanime.season">This season</button>
+        <button type="button" class="genre-chip" data-kind="top" data-i18n="myanime.top">Top rated</button>
+        <button type="button" class="genre-chip" data-kind="random" data-i18n="myanime.random">Random</button>
+      </div>
     </div>
-    <div class="discover-controls" id="discoverControls" hidden>
-      <div class="discover-row">
-        <span class="discover-label" data-i18n="myanime.list_filter">List</span>
-        <div class="genre-list discover-kinds" id="discoverKindList" role="list">
-          <button type="button" class="genre-chip" data-kind="trending" data-i18n="myanime.trending">Trending</button>
-          <button type="button" class="genre-chip" data-kind="latest" data-i18n="myanime.latest">Latest</button>
-          <button type="button" class="genre-chip" data-kind="season" data-i18n="myanime.season">This season</button>
-          <button type="button" class="genre-chip" data-kind="top" data-i18n="myanime.top">Top rated</button>
-          <button type="button" class="genre-chip" data-kind="random" data-i18n="myanime.random">Random</button>
-        </div>
-      </div>
-      <div class="discover-genre-bar" id="discoverGenreBar" hidden>
-        <span class="discover-label" data-i18n="myanime.genre_filter">Genre</span>
-        <div class="genre-list discover-genres" id="discoverGenreList" role="list"></div>
-      </div>
-      <div class="discover-genre-bar" id="discoverTagBar" hidden>
-        <span class="discover-label" data-i18n="myanime.tag_filter">Tags</span>
-        <div class="genre-list discover-genres" id="discoverTagList" role="list"></div>
-      </div>
+    <div class="discover-genre-bar" id="discoverGenreBar">
+      <span class="discover-label" data-i18n="myanime.genre_filter">Genre</span>
+      <div class="genre-list discover-genres" id="discoverGenreList" role="list"></div>
+    </div>
+    <div class="discover-genre-bar" id="discoverTagBar">
+      <span class="discover-label" data-i18n="myanime.tag_filter">Tags</span>
+      <div class="genre-list discover-genres" id="discoverTagList" role="list"></div>
     </div>
   </div>
 
-  <div class="genre-bar" id="genreBar" hidden>
-    <span class="genre-bar-title" data-i18n="browse.genres">Discover by genre</span>
-    <div class="genre-list" id="genreList" role="list"></div>
-  </div>
-
-  <div class="spinner" id="searchSpinner" data-i18n="index.searching">Searching...</div>
   <div class="results" id="results"></div>
-
-  <div class="genre-more" id="genreMore" hidden>
-    <button class="btn btn-secondary" id="genreMoreBtn" data-i18n="browse.load_more">Load more</button>
-  </div>
 
   <div class="genre-more" id="discoverMore" hidden>
     <button class="btn btn-secondary" id="discoverMoreBtn" data-i18n="browse.load_more">Load more</button>
-  </div>
-
-  <div id="browse">
-    {% if sites.nineanime %}
-    <section class="browse-section" data-row="nineanime_latest" data-sites="nineanime">
-      <h2 class="browse-heading" data-i18n="browse.nineanime_latest">Latest on 9anime</h2>
-      <div class="browse-grid"></div>
-    </section>
-    <section class="browse-section" data-row="nineanime_popular" data-sites="nineanime">
-      <h2 class="browse-heading" data-i18n="browse.nineanime_popular">Popular on 9anime</h2>
-      <div class="browse-grid"></div>
-    </section>
-    {% endif %}
-    {% if sites.miruro %}
-    <section class="browse-section" data-row="miruro_latest" data-sites="miruro">
-      <h2 class="browse-heading" data-i18n="browse.miruro_latest">Featured on Miruro</h2>
-      <div class="browse-grid"></div>
-    </section>
-    {% endif %}
-    {% if sites.reanime %}
-    <section class="browse-section" data-row="reanime_latest" data-sites="reanime">
-      <h2 class="browse-heading" data-i18n="browse.reanime_latest">Latest on Re:Anime</h2>
-      <div class="browse-grid"></div>
-    </section>
-    <section class="browse-section" data-row="reanime_trending" data-sites="reanime">
-      <h2 class="browse-heading" data-i18n="browse.reanime_trending">Trending on Re:Anime</h2>
-      <div class="browse-grid"></div>
-    </section>
-    {% endif %}
   </div>
 </div>
 
@@ -150,6 +86,16 @@
           <h2 id="seriesTitle"></h2>
           <div class="series-genres" id="seriesGenres"></div>
           <div class="series-year" id="seriesYear"></div>
+          <div class="series-source-row" id="seriesSourceRow" hidden>
+            <span class="series-source" id="seriesSource"></span>
+            <button type="button" class="link-button" id="changeSourceBtn"
+              aria-controls="sourcePicker" aria-expanded="false"
+              data-i18n="index.change_source">Change source</button>
+          </div>
+          <div class="source-picker" id="sourcePicker" hidden>
+            <span class="field-label" data-i18n="index.source">Source</span>
+            <div class="genre-list" id="sourceOptions" role="list"></div>
+          </div>
           <div class="series-desc" id="seriesDesc"></div>
         </div>
       </div>
@@ -222,7 +168,8 @@
     "DEFAULT_LANGUAGE": default_language,
     "SHOW_ALL_LANGUAGES": show_all_languages,
     "ENGLISH_SUB_DISABLED": english_sub_disabled,
-    "GENRE_SITES": genre_sites | list,
+    "ENABLED_SITES": enabled_sites | list,
+    "SITE_LABELS": site_labels,
     "AUTOSYNC_ENABLED": false,
     "STATIC_PROVIDERS": supported_providers | list
   } | tojson }}

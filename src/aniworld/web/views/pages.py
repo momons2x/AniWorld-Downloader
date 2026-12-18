@@ -13,8 +13,8 @@ from flask import (
 )
 
 from ...config import ANIWORLD_CONFIG_DIR, LANG_LABELS
-from .. import settings_store, sitesearch, theming
-from ..media import WORKING_PROVIDERS
+from .. import settings_store, theming
+from ..media import SITE_LABELS, WORKING_PROVIDERS
 
 bp = Blueprint("pages", __name__)
 
@@ -63,8 +63,10 @@ def index():
         default_language=settings_store.default_language(),
         show_all_languages=settings_store.show_all_languages(),
         english_sub_disabled=settings_store.english_sub_disabled(),
-        sites=settings_store.enabled_sites(),
-        genre_sites=sitesearch.GENRE_SITES,
+        enabled_sites=[
+            site for site, on in settings_store.enabled_sites().items() if on
+        ],
+        site_labels=SITE_LABELS,
     )
 
 

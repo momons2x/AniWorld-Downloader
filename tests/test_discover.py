@@ -422,3 +422,43 @@ def test_get_anime_ignores_reanime_failure(monkeypatch):
 
     assert item["title"] == "Naruto"
     assert "reanime" not in item
+
+
+def test_disabled_reanime_is_not_merged_into_discovery(monkeypatch):
+    monkeypatch.setenv("ANIWORLD_ENABLE_REANIME", "0")
+    calls = []
+    monkeypatch.setattr(
+        dmod,
+        "_reanime_cards",
+        lambda kind, search=None: calls.append(1) or [REANIME_CARD],
+    )
+    monkeypatch.setattr(dmod, "_post", lambda query, variables: _page([MEDIA]))
+
+    result = dmod.list_anime(kind="trending")
+
+    assert calls == []
+    assert [item["anilist_id"] for item in result["results"]] == [20]
+    assert "reanime_id" not in result["results"][0]
+
+
+def test_disabled_reanime_details_are_skipped(monkeypatch):
+    monkeypatch.setenv("ANIWORLD_ENABLE_REANIME", "0")
+    calls = []
+    monkeypatch.setattr(
+        dmod, "_post", lambda query, variables: {"data": {"Media": MEDIA}}
+    )
+    monkeypatch.setattr(
+        reanime_api,
+        "fetch_anime_record",
+        lambda anime_id: calls.append(1) or {},
+    )
+    monkeypatch.setattr(
+        reanime_api,
+        "search_animes",
+        lambda title, limit=5: calls.append(1) or [],
+    )
+
+    item = dmod.get_anime(20, reanime_id="naruto-abc")
+
+    assert calls == []
+    assert "reanime" not in item

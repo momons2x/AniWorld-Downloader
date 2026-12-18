@@ -5,7 +5,7 @@ import niquests
 import pytest
 
 from aniworld.web import db, library
-from aniworld.web.views import api_media
+from aniworld.web.views import api_discover, api_media
 
 
 @pytest.fixture(autouse=True)
@@ -534,8 +534,33 @@ def test_adult_sites_are_never_rendered(client):
     assert b'data-site="hentaihaven"' not in body
 
 
-def test_the_genre_bar_is_on_the_home_page(client):
-    assert b'id="genreList"' in client.get("/").data
+def test_the_discover_filters_are_on_the_home_page(client):
+    body = client.get("/").data
+    assert b'id="discoverGenreList"' in body
+    assert b'id="discoverTagList"' in body
+    assert b'id="genreList"' not in body
+
+
+def test_discover_stays_available_when_the_library_is_off(client, monkeypatch):
+    monkeypatch.setenv("ANIWORLD_ENABLE_LIBRARY", "0")
+    monkeypatch.setattr(
+        api_discover.discover,
+        "list_anime",
+        lambda **kwargs: {
+            "results": [],
+            "page": 1,
+            "last_page": 1,
+            "has_next": False,
+        },
+    )
+    monkeypatch.setattr(
+        api_discover.discover,
+        "get_anime",
+        lambda *args, **kwargs: {"anilist_id": 20, "title": "Naruto"},
+    )
+    assert client.get("/library").status_code == 404
+    assert client.get("/api/discover?kind=trending").status_code == 200
+    assert client.get("/api/discover/anime/20").status_code == 200
 
 
 def test_the_favicon_is_served(client):

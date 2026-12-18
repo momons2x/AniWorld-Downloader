@@ -50,7 +50,32 @@ def test_home_offers_every_language_when_asked(client, monkeypatch):
     assert settings["ENGLISH_SUB_DISABLED"] is True
 
 
-def test_the_my_anime_tab_is_on_the_home_page(client):
+def test_home_config_lists_enabled_sources(client):
+    settings = _site_config(client)
+    assert settings["ENABLED_SITES"] == ["nineanime", "miruro", "reanime"]
+    assert settings["SITE_LABELS"]["reanime"] == "Re:Anime"
+    assert "GENRE_SITES" not in settings
+
+
+def test_the_home_page_is_unified_discover_without_site_switches(client):
     response = client.get("/")
-    assert b'data-site="local"' in response.data
-    assert b"My Anime" in response.data
+    assert b'id="siteSwitch"' not in response.data
+    assert b'data-site="local"' not in response.data
+    assert b'id="myAnimeMode"' not in response.data
+    assert b'id="discoverControls"' in response.data
+    assert b'id="discoverGenreList"' in response.data
+    assert b'id="discoverTagList"' in response.data
+    assert b"browse-section" not in response.data
+    assert b"data-row=" not in response.data
+
+
+def test_source_override_lives_only_in_the_download_modal(client):
+    html = client.get("/").get_data(as_text=True)
+    assert 'id="seriesSourceRow"' in html
+    assert 'id="changeSourceBtn"' in html
+    assert 'id="sourcePicker"' in html
+    discover_overlay = html.split('id="discoverOverlay"', 1)[1].split(
+        'id="seriesOverlay"', 1
+    )[0]
+    assert "changeSourceBtn" not in discover_overlay
+    assert "seriesSourceRow" not in discover_overlay

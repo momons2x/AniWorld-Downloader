@@ -466,49 +466,60 @@ def test_an_admin_key_can_change_a_setting_that_the_next_download_uses(
 
 
 # ---------------------------------------------------------------------------
-# Switching a site off
+# Switching a source off
 #
-# The home page is built from the site settings, so a site that is off has to
-# lose its tab and the rows it fills, and the page has to open on whatever is
-# left rather than on a site that is no longer there.
+# The home page no longer has per-site tabs. The site settings decide which
+# sources are offered to the automatic download fallback and source override.
 # ---------------------------------------------------------------------------
-def _tabs(client):
+def _home_config(client):
     import re
 
     body = client.get("/").get_data(as_text=True)
-    return re.findall(r'segmented-btn" data-site="(\w+)"', body)
+    config = re.search(
+        r'<script id="site-config" type="application/json">(.*?)</script>',
+        body,
+        re.DOTALL,
+    )
+    assert config is not None
+    return json.loads(config.group(1))
 
 
-def test_the_home_page_shows_the_sites_that_are_on(client):
-    tabs = _tabs(client)
-    assert "nineanime" in tabs and "miruro" in tabs
-    assert "htv" not in tabs, "adult content is off unless asked for"
-    assert "hentaihaven" not in tabs
+def test_the_home_page_offers_the_enabled_sites_as_sources(client):
+    sources = _home_config(client)["ENABLED_SITES"]
+    assert "nineanime" in sources and "miruro" in sources and "reanime" in sources
+    assert "htv" not in sources, "adult content is off unless asked for"
+    assert "hentaihaven" not in sources
 
 
-def test_a_site_switched_off_loses_its_tab(client, monkeypatch):
+def test_a_site_switched_off_is_not_a_download_source(client, monkeypatch):
     monkeypatch.setenv("ANIWORLD_ENABLE_MIRURO", "0")
-    assert "miruro" not in _tabs(client)
+    sources = _home_config(client)["ENABLED_SITES"]
+    assert "miruro" not in sources
+    assert "nineanime" in sources and "reanime" in sources
 
 
-def test_a_site_switched_off_loses_its_browse_rows(client, monkeypatch):
+def test_a_site_switched_off_leaves_no_browse_row_behind(client, monkeypatch):
     monkeypatch.setenv("ANIWORLD_ENABLE_MIRURO", "0")
     body = client.get("/").get_data(as_text=True)
-    assert 'data-row="miruro_latest"' not in body
-    assert 'data-row="nineanime_latest"' in body, "the others stay"
+    assert "miruro_latest" not in body
+    assert "browse-section" not in body
+    assert "discoverControls" in body
 
 
-def test_the_adult_flags_change_nothing(client, monkeypatch):
+def test_the_adult_flags_add_no_download_sources(client, monkeypatch):
     monkeypatch.setenv("ANIWORLD_ENABLE_HTV", "1")
+    monkeypatch.setenv("ANIWORLD_ENABLE_HENTAIHAVEN", "1")
+    sources = _home_config(client)["ENABLED_SITES"]
+    assert "htv" not in sources
+    assert "hentaihaven" not in sources
+
+
+def test_the_unified_home_has_no_site_switch(client):
     body = client.get("/").get_data(as_text=True)
-    assert "htv" not in _tabs(client)
-    assert 'data-row="htv_trending"' not in body
-
-
-def test_the_first_tab_is_whatever_is_still_there(client, monkeypatch):
-    """home.js opens on the first tab, so it must not be a hidden one."""
-    monkeypatch.setenv("ANIWORLD_ENABLE_NINEANIME", "0")
-    assert _tabs(client)[0] == "miruro"
+    assert 'id="siteSwitch"' not in body
+    assert 'data-site="local"' not in body
+    assert 'id="myAnimeMode"' not in body
+    assert 'id="discoverControls"' in body
 
 
 def test_the_toggles_on_the_settings_page_match_the_api(client):

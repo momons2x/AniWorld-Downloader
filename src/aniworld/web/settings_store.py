@@ -134,9 +134,9 @@ def autosync_schedule_description(language=None):
 # ---------------------------------------------------------------------------
 # Sites
 #
-# Every site can be switched off, which takes its tab off the home page along
-# with the rows it fills there. Some sites start off (see media.py), the
-# rest start on, and all of them follow the same ANIWORLD_ENABLE_<SITE> name.
+# Every site can be switched off, which stops it being used as a download
+# source. Some sites start off (see media.py), the rest start on, and all of
+# them follow the same ANIWORLD_ENABLE_<SITE> name.
 # ---------------------------------------------------------------------------
 def site_env_key(site):
     return f"ANIWORLD_ENABLE_{site.upper()}"
@@ -418,7 +418,7 @@ def _collect_provider_order(raw, updates):
 
 
 def _check_a_site_is_left(data):
-    """Refuse the change that would leave the home page with nothing on it.
+    """Refuse the change that would leave no site enabled as a download source.
 
     Only a payload that touches a site is checked: a .env with everything off
     is the user's business, and must not block every other setting on the page.

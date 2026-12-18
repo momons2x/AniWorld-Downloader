@@ -918,42 +918,12 @@ body[data-site="mangafire"] {
   font-size: 0.9rem;
 }
 
-.browse-section {
-  margin-bottom: 40px;
-}
-
-.browse-heading {
-  font-size: 1.05rem;
-  color: var(--text-strong);
-  margin-bottom: 16px;
-  font-weight: 600;
-}
-
 /* ===== Genres ===== */
-.genre-bar {
-  max-width: 960px;
-  margin: -14px auto 32px;
-}
-
-.genre-bar-title {
-  display: block;
-  font-size: 0.85rem;
-  font-weight: 600;
-  color: var(--text-muted);
-  margin-bottom: 10px;
-}
-
 .genre-list {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
   gap: 8px;
-}
-
-/* Stands in for the chips while a site's genre list is on its way */
-.genre-hint {
-  font-size: 0.82rem;
-  color: var(--text-faint);
 }
 
 .genre-chip {
@@ -3264,15 +3234,6 @@ details.advanced summary:hover {
   background: var(--surface-poster);
   font-size: 3.8rem;
 }
-.my-anime-mode {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-  margin: 12px 0;
-}
-.my-anime-mode[hidden] { display: none; }
-.my-anime-mode .genre-list { display: flex; flex-wrap: wrap; gap: 6px; }
 .discover-controls {
   max-width: 960px;
   margin: 4px auto 22px;
@@ -3320,7 +3281,6 @@ details.advanced summary:hover {
   font-size: 0.78rem;
   padding: 5px 12px;
 }
-body.discover-mode #genreBar { display: none !important; }
 .discover-source-badge {
   position: absolute;
   top: 8px;
@@ -3349,6 +3309,43 @@ body.discover-mode #genreBar { display: none !important; }
   border-radius: 999px;
   color: var(--accent);
   font-weight: 600;
+}
+.series-source-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+.series-source-row[hidden] { display: none; }
+.series-source {
+  font-weight: 600;
+  color: var(--accent);
+}
+.link-button {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+}
+.link-button:hover { color: var(--text); }
+.source-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+.source-picker[hidden] { display: none; }
+.discover-auto-note {
+  margin-top: 8px;
+  font-size: 0.76rem;
+  color: var(--text-muted);
 }
 .discover-modal .series-header { align-items: flex-start; }
 .discover-modal .control-row { flex-direction: column; align-items: stretch; gap: 6px; }

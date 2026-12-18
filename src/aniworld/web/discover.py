@@ -9,6 +9,7 @@ fallback for details. Responses stay small (<= 24 per page).
 from datetime import date
 
 from ..logger import get_logger
+from .settings_store import site_enabled
 
 logger = get_logger(__name__)
 
@@ -236,7 +237,7 @@ def _reanime_summary(card):
 
 def _reanime_page(kind, genre, tag, page, per_page, search=None):
     """Re:Anime results for the first page, or [] when it cannot help."""
-    if page != 1 or tag:
+    if not site_enabled("reanime") or page != 1 or tag:
         return []
     try:
         cards = _reanime_cards(kind, search=search)
@@ -374,6 +375,8 @@ def _reanime_match(items, anilist_id, title):
 
 def _reanime_details(reanime_id=None, anilist_id=None, title=None):
     """Re:Anime availability/details, or None when it cannot be resolved."""
+    if not site_enabled("reanime"):
+        return None
     from ..models.reanime import _api as reanime_api
 
     try:

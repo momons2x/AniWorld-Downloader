@@ -208,36 +208,22 @@ def test_only_implemented_providers_are_offered():
 
 
 # ---------------------------------------------------------------------------
-# Site tabs that can be switched off
+# Unified home page
 # ---------------------------------------------------------------------------
 def test_adult_sites_are_never_rendered(client, monkeypatch):
-    """Adult sites are gone, so their tabs stay out even when asked for."""
+    """Adult sites are gone and the home page has no site switch at all."""
     monkeypatch.setenv("ANIWORLD_ENABLE_HTV", "1")
     monkeypatch.setenv("ANIWORLD_ENABLE_HENTAIHAVEN", "1")
     body = client.get("/").get_data(as_text=True)
     assert 'data-site="htv"' not in body
     assert 'data-site="hentaihaven"' not in body
-    # the sites nobody gated are still there
-    assert 'data-site="nineanime"' in body
+    assert 'id="siteSwitch"' not in body
+    assert 'id="discoverControls"' in body
 
 
-def test_hiding_a_tab_leaves_its_neighbours_alone(client):
-    """The browse rows sit in one list, so a bad {% if %} would swallow them.
-
-    Each row also has to name the site that serves it, or it would light up
-    under a tab whose endpoint does not exist.
-    """
+def test_the_old_per_site_browse_rows_are_gone(client):
     body = client.get("/").get_data(as_text=True)
-    rows = {
-        "nineanime_latest": "nineanime",
-        "nineanime_popular": "nineanime",
-        "miruro_latest": "miruro",
-        "reanime_latest": "reanime",
-        "reanime_trending": "reanime",
-    }
-    for row, site in rows.items():
-        section = (
-            '<section class="browse-section" '
-            f'data-row="{row}" data-sites="{site}">'
-        )
-        assert section in body, row
+    assert 'class="browse-section"' not in body
+    assert "data-row=" not in body
+    assert 'id="browse"' not in body
+    assert 'id="discoverKindList"' in body

@@ -165,7 +165,7 @@ For CAPTCHA browser visibility, manual solving, timeouts, and debug logs, see [C
 
 ## Supported Sites
 
-These three sites have working download providers, and each one gets its own tab on the home page with browse rows (newest, popular, trending) read straight from that site. The **Random** button draws a series from whichever tab you are on, and running `aniworld` with no URL searches all three sites at once.
+These three sites have working download providers. The home page is a single Discover feed: AniList supplies the catalogue and metadata, while Re:Anime availability is merged in and preferred for downloads. There are no per-site tabs or browse rows. When you download a title, enabled sources are tried automatically in order: Re:Anime, then 9anime, then Miruro, and you can switch source inside the download dialog if needed.
 
 | Site | Base URL | Content | Languages |
 | --- | --- | --- | --- |
@@ -173,7 +173,7 @@ These three sites have working download providers, and each one gets its own tab
 | Miruro | `https://miruro.tv` | Anime and anime movies | English Sub, English Dub |
 | Re:Anime | `https://reanime.to` | Anime and anime movies | English Sub, English Dub |
 
-Turn a site off in **Settings → Sites** to remove its tab and rows. Genre browsing is **9anime-only** — Miruro and Re:Anime expose no genre listing of their own, so their tabs show no genre bar. See the [supported sites documentation](https://www.phoenixthrush.com/AniWorld-Downloader-Docs/supported-sites) for live-check details and IP/VPN differences.
+Turn a site off in **Settings → Sites** to stop using it as a download source. See the [supported sites documentation](https://www.phoenixthrush.com/AniWorld-Downloader-Docs/supported-sites) for live-check details and IP/VPN differences.
 
 ### Stream Hosters
 

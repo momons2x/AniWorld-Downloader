@@ -20,6 +20,16 @@ except ImportError:
     from aniworld.config import ANIWORLD_CONFIG_DIR
 
 
+def _resolver_script():
+    """Path to the Node sidecar, including inside a Nuitka onefile build."""
+    return (
+        Path(__file__).resolve().parent.parent.parent
+        / "models"
+        / "reanime"
+        / "flixcloud_resolve.js"
+    )
+
+
 def _resolve_with_node(embed_url, output_dir):
     node = shutil.which("node")
     if not node:
@@ -27,12 +37,7 @@ def _resolve_with_node(embed_url, output_dir):
             "Re:Anime needs Node.js (it decrypts flixcloud streams). "
             "Install Node.js from https://nodejs.org to use this provider."
         )
-    script = (
-        Path(__file__).resolve().parent.parent.parent
-        / "models"
-        / "reanime"
-        / "flixcloud_resolve.js"
-    )
+    script = _resolver_script()
     if not script.exists():
         raise FileNotFoundError(f"Missing resolver script: {script}")
     output_dir.mkdir(parents=True, exist_ok=True)

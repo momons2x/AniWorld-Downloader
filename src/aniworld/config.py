@@ -454,14 +454,14 @@ MIRURO_EPISODE_PATTERN = re.compile(
     re.IGNORECASE,
 )
 
-# Re:Anime (reanime.to): English sub/dub anime streaming (flixcloud HLS).
-# Series pages are /anime/<id>, episodes are /watch/<id>?ep=<n>.
+# Re:Anime (reanime.cz, formerly reanime.to): English sub/dub anime streaming
+# (flixcloud HLS). Series pages are /anime/<id>, episodes are /watch/<id>?ep=<n>.
 REANIME_SERIES_PATTERN = re.compile(
-    r"^https?://(?:www\.)?reanime\.to/anime/(?P<anime_id>[a-zA-Z0-9\-]+)/?$",
+    r"^https?://(?:www\.)?reanime\.(?:cz|to)/anime/(?P<anime_id>[a-zA-Z0-9\-]+)/?$",
     re.IGNORECASE,
 )
 REANIME_SEASON_PATTERN = REANIME_SERIES_PATTERN
 REANIME_EPISODE_PATTERN = re.compile(
-    r"^https?://(?:www\.)?reanime\.to/watch/(?P<anime_id>[a-zA-Z0-9\-]+)(?:\?ep=(?P<episode>\d+))?/?$",
+    r"^https?://(?:www\.)?reanime\.(?:cz|to)/watch/(?P<anime_id>[a-zA-Z0-9\-]+)(?:\?ep=(?P<episode>\d+))?/?$",
     re.IGNORECASE,
 )

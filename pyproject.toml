@@ -79,6 +79,7 @@ aniworld = [
   "web/static/flags/*.svg",
   "web/static/flags/LICENSE.txt",
   "browsers.jsonl",
+  "models/reanime/*.js",
 ]
 
 [project.scripts]

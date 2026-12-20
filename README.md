@@ -171,7 +171,7 @@ These three sites have working download providers. The home page is a single Dis
 | --- | --- | --- | --- |
 | 9anime | `https://9anime.org.lv` | Anime and anime movies | English Sub, English Dub |
 | Miruro | `https://miruro.tv` | Anime and anime movies | English Sub, English Dub |
-| Re:Anime | `https://reanime.to` | Anime and anime movies | English Sub, English Dub |
+| Re:Anime | `https://reanime.cz` | Anime and anime movies | English Sub, English Dub |
 
 Turn a site off in **Settings → Sites** to stop using it as a download source. See the [supported sites documentation](https://www.phoenixthrush.com/AniWorld-Downloader-Docs/supported-sites) for live-check details and IP/VPN differences.
 

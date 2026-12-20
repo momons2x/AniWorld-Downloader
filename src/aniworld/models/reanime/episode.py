@@ -1,4 +1,4 @@
-"""Re:Anime (reanime.to) models — English sub / dub anime.
+"""Re:Anime (reanime.cz) models — English sub / dub anime.
 
 Streams come from flixcloud.cc embeds whose playback URLs are encrypted
 inside the page with a WebAssembly helper; the `reanme` extractor in

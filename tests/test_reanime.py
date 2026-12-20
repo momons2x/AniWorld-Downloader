@@ -1,5 +1,8 @@
 """Offline tests for the Re:Anime (flixcloud) provider."""
 
+import tomllib
+from pathlib import Path
+
 from aniworld.config import Audio, Subtitles
 from aniworld.models.common import ProviderData
 from aniworld.models.reanime import ReanimeEpisode, ReanimeSeries
@@ -13,9 +16,11 @@ from aniworld.models.reanime._api import (
 )
 from aniworld.providers import resolve_provider
 
+ROOT = Path(__file__).resolve().parents[1]
+
 ANIME_ID = "even-the-student-council-has-its-holes-6ayeba"
-SERIES_URL = f"https://reanime.to/anime/{ANIME_ID}"
-EPISODE_URL = f"https://reanime.to/watch/{ANIME_ID}?ep=1"
+SERIES_URL = f"https://reanime.cz/anime/{ANIME_ID}"
+EPISODE_URL = f"https://reanime.cz/watch/{ANIME_ID}?ep=1"
 
 SEARCH_ITEM = {
     "anime_id": ANIME_ID,
@@ -137,6 +142,48 @@ def test_url_helpers():
     ).endswith("?ep=3")
 
 
+def test_resolver_script_is_available_at_runtime():
+    from aniworld.extractors.provider.reanime import _resolver_script
+
+    assert _resolver_script().is_file()
+
+
+def test_resolver_script_is_in_wheels_and_nuitka_builds():
+    include = (
+        "src/aniworld/models/reanime/flixcloud_resolve.js="
+        "aniworld/models/reanime/flixcloud_resolve.js"
+    )
+    for entrypoint in ("desktop_app.py", "src/aniworld/__main__.py"):
+        assert include in (ROOT / entrypoint).read_text(encoding="utf-8")
+
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    package_data = project["tool"]["setuptools"]["package-data"]["aniworld"]
+    assert "models/reanime/*.js" in package_data
+
+
+def test_fetch_embed_page_uses_iframe_fetch_metadata(monkeypatch):
+    captured = {}
+
+    class Response:
+        text = "<html>embed</html>"
+
+        def raise_for_status(self):
+            return None
+
+    def fake_get(url, **kwargs):
+        captured["url"] = url
+        captured.update(kwargs)
+        return Response()
+
+    monkeypatch.setattr(reanime_api.GLOBAL_SESSION, "get", fake_get)
+
+    assert reanime_api.fetch_embed_page("https://flixcloud.cc/e/example") == (
+        "<html>embed</html>"
+    )
+    assert captured["headers"]["Referer"] == "https://reanime.cz/"
+    assert captured["headers"]["Sec-Fetch-Dest"] == "iframe"
+
+
 def test_parse_subtitles():
     entries = parse_subtitles(EMBED_PAGE)
     assert entries == [
@@ -156,8 +203,10 @@ def test_parse_subtitles():
 def test_resolve_provider_distinguishes_series_and_episode():
     series = resolve_provider(SERIES_URL)
     episode = resolve_provider(EPISODE_URL)
+    legacy_series = resolve_provider(SERIES_URL.replace(".cz", ".to"))
     assert series is not None and series.name == "ReAnime"
     assert episode is not None and episode.name == "ReAnime"
+    assert legacy_series is not None and legacy_series.name == "ReAnime"
     assert series.series_pattern.match(SERIES_URL)
     assert not series.series_pattern.match(EPISODE_URL)
     assert episode.episode_pattern.match(EPISODE_URL)

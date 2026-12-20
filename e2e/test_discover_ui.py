@@ -21,7 +21,7 @@ LIST_ITEM = {
     "source": "reanime",
     "available": True,
     "reanime_id": "naruto-abc",
-    "reanime_url": "https://reanime.to/anime/naruto-abc",
+    "reanime_url": "https://reanime.cz/anime/naruto-abc",
     "subbed": 5,
     "dubbed": 1,
 }
@@ -49,7 +49,7 @@ DETAILS = {
     "external_links": [],
     "reanime": {
         "anime_id": "naruto-abc",
-        "url": "https://reanime.to/anime/naruto-abc",
+        "url": "https://reanime.cz/anime/naruto-abc",
         "title": "Naruto",
         "subbed": 5,
         "dubbed": 1,
@@ -68,7 +68,7 @@ NO_REANIME_DETAILS = {
 SEARCH_URLS = {
     "nineanime": "https://9anime.org.lv/naruto",
     "miruro": "https://miruro.tv/watch/naruto",
-    "reanime": "https://reanime.to/anime/naruto-abc",
+    "reanime": "https://reanime.cz/anime/naruto-abc",
 }
 
 
@@ -199,7 +199,7 @@ def test_unified_home_auto_downloads_reanime_and_can_change_source(page, live_se
 
     page.click("[data-discover-download]")
     _wait_for_series(page, "Re:Anime")
-    assert ("series", "https://reanime.to/anime/naruto-abc") in requested
+    assert ("series", "https://reanime.cz/anime/naruto-abc") in requested
     assert not any(entry[0] == "search" for entry in requested)
 
     page.click("#changeSourceBtn")

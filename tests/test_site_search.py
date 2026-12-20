@@ -93,7 +93,7 @@ def test_reanime_search_builds_series_urls(monkeypatch):
     assert sitesearch.search("reanime", "naruto") == [
         {
             "title": "Naruto",
-            "url": "https://reanime.to/anime/naruto-xyz",
+            "url": "https://reanime.cz/anime/naruto-xyz",
             "poster": "https://img.example/xl.jpg",
         }
     ]

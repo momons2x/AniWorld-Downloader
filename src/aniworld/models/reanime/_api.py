@@ -1,4 +1,4 @@
-"""Re:Anime (reanime.to) API client.
+"""Re:Anime (reanime.cz) API client.
 
 Series metadata comes from the SvelteKit `__data.json` endpoint and the
 public search API; episode streams come from `/api/flix/{anilist}/{episode}`,
@@ -30,7 +30,7 @@ def _resolve_devalue(array, value, depth=0):
     return value
 
 
-BASE_URL = "https://reanime.to"
+BASE_URL = "https://reanime.cz"
 FLIXCLOUD_BASE = "https://flixcloud.cc"
 
 
@@ -262,7 +262,11 @@ def fetch_anime_record(anime_id):
 def fetch_embed_page(embed_url):
     response = GLOBAL_SESSION.get(
         embed_url,
-        headers={"Referer": f"{BASE_URL}/", "Accept-Encoding": "identity"},
+        headers={
+            "Referer": f"{BASE_URL}/",
+            "Accept-Encoding": "identity",
+            "Sec-Fetch-Dest": "iframe",
+        },
         timeout=30,
     )
     response.raise_for_status()

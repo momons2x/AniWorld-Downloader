@@ -83,7 +83,7 @@ function rr(t, e) {
 }
 
 async function resolveStream(embedUrl) {
-  const html = (await get(embedUrl, { Referer: "https://reanime.to/", "User-Agent": "Mozilla/5.0" })).body.toString("utf8");
+  const html = (await get(embedUrl, { Referer: "https://reanime.cz/", "User-Agent": "Mozilla/5.0" })).body.toString("utf8");
   const seed = html.match(/obfuscation_seed:"([^"]+)"/)?.[1];
   const wPayload = html.match(/w_payload:"([^"]+)"/)?.[1];
   if (!seed || !wPayload) throw new Error("Streaming data not found on embed page");

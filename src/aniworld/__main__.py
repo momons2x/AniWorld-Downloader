@@ -29,6 +29,8 @@
 # nuitka-project: --include-data-file=src/aniworld/aniskip/scripts/autoexit.lua=aniworld/aniskip/scripts/autoexit.lua
 # nuitka-project: --include-data-file=src/aniworld/aniskip/scripts/autostart.lua=aniworld/aniskip/scripts/autostart.lua
 # nuitka-project: --include-data-file=src/aniworld/browsers.jsonl=aniworld/browsers.jsonl
+# Re:Anime downloads run this Node sidecar to decrypt flixcloud streams.
+# nuitka-project: --include-data-file=src/aniworld/models/reanime/flixcloud_resolve.js=aniworld/models/reanime/flixcloud_resolve.js
 # Read by aniworld.desktop._icon() for the window title-bar icon.
 # nuitka-project: --include-data-file=src/aniworld/nuitka/icon.ico=aniworld/nuitka/icon.ico
 

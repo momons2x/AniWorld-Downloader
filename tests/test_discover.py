@@ -206,7 +206,7 @@ REANIME_CARD = {
     "dubbed": 1,
     "format": "TV",
     "status": "Releasing",
-    "url": "https://reanime.to/anime/naruto-abc",
+    "url": "https://reanime.cz/anime/naruto-abc",
 }
 
 OTHER_MEDIA = {
@@ -232,7 +232,7 @@ def test_trending_prefers_reanime_and_fills_from_anilist(monkeypatch):
     assert first["source"] == "reanime"
     assert first["available"] is True
     assert first["reanime_id"] == "naruto-abc"
-    assert first["reanime_url"] == "https://reanime.to/anime/naruto-abc"
+    assert first["reanime_url"] == "https://reanime.cz/anime/naruto-abc"
 
 
 def test_search_uses_reanime_first(monkeypatch):
@@ -340,7 +340,7 @@ def test_get_anime_adds_reanime_availability(monkeypatch):
 
     assert item["available"] is True
     assert item["reanime"]["anime_id"] == "naruto-abc"
-    assert item["reanime"]["url"] == "https://reanime.to/anime/naruto-abc"
+    assert item["reanime"]["url"] == "https://reanime.cz/anime/naruto-abc"
 
 
 def test_get_anime_finds_reanime_by_title(monkeypatch):
